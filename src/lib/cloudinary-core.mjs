@@ -3,7 +3,7 @@ import manifest from "../data/cloudinary-images.json" with { type: "json" };
 export const DEFAULT_CLOUD = "paulapplegate-com";
 export const FORMATS = ["jxl", "avif", "webp"];
 const AUTO_GRAVITY_CROPS = ["fill", "crop", "thumb"];
-export const DEFAULT_WIDTHS = [320, 400, 480, 640, 800, 960, 1120, 1280, 1600, 1920];
+export const DEFAULT_WIDTHS = [320, 360, 400, 416, 480, 640, 720, 800, 832, 960, 1120, 1280, 1600, 1920];
 // Match the 1200px container and TOC spacing. Approximate the article's font-dependent ch caps in rem.
 export const PROSE_SIZES = [
   "(min-width: 80rem) calc(1200px - 18.5rem)",
@@ -89,8 +89,28 @@ function srcSet(candidates) {
   return candidates.map(({ width, url }) => `${url} ${width}w`).join(", ");
 }
 
+function registeredAsset(image, publicId) {
+  if (!image.asset) {
+    throw new Error(`Register this image with cloudinary:breakpoints --existing: ${publicId}`);
+  }
+  positiveDimension(image.asset.width, "width");
+  positiveDimension(image.asset.height, "height");
+  return image.asset;
+}
+
+function nativeWidthLimit(asset, width, height) {
+  if (width === undefined || height === undefined) return asset.width;
+  positiveDimension(width, "width");
+  positiveDimension(height, "height");
+  const limit = Math.min(asset.width, Math.floor(asset.height * width / height));
+  if (limit < 1) throw new Error("The crop is too narrow for the original dimensions.");
+  return limit;
+}
+
 export function getSrcSet(publicId, widths = DEFAULT_WIDTHS, options = {}) {
-  return srcSet(candidatesFor(identity(publicId, options.cloudName), normalizeWidths(widths), options));
+  const image = identity(publicId, options.cloudName);
+  const limit = nativeWidthLimit(registeredAsset(image, publicId), options.width, options.height);
+  return srcSet(candidatesFor(image, pictureWidths(widths, undefined, limit), options));
 }
 
 function pictureWidths(explicitWidths, analyzedWidths, nativeLimit) {
@@ -111,23 +131,19 @@ function pictureWidths(explicitWidths, analyzedWidths, nativeLimit) {
 
 export function getPictureData(publicId, options = {}) {
   const image = identity(publicId, options.cloudName);
-  const { asset } = image;
-  const nativeRatio = asset ? asset.height / asset.width : undefined;
+  const asset = registeredAsset(image, publicId);
+  const nativeRatio = asset.height / asset.width;
   const width = positiveDimension(options.width ?? (
-    nativeRatio && options.height ? Math.max(1, Math.round(options.height / nativeRatio)) : asset?.width
+    options.height ? Math.max(1, Math.round(options.height / nativeRatio)) : asset.width
   ), "width");
-  const height = positiveDimension(options.height ?? (
-    nativeRatio ? Math.max(1, Math.round(width * nativeRatio)) : undefined
-  ), "height");
-  const hint = (options.sizes || asset?.sizes || "").trim().replace(/^auto(?:\s*,\s*|$)/i, "") || PROSE_SIZES;
+  const height = positiveDimension(options.height ?? Math.max(1, Math.round(width * nativeRatio)), "height");
+  const hint = (options.sizes || asset.sizes || "").trim().replace(/^auto(?:\s*,\s*|$)/i, "") || PROSE_SIZES;
   const sizes = options.loading === "lazy" ? `auto, ${hint}` : hint;
   const crop = options.crop ?? "fill";
   const gravity = options.gravity ?? (AUTO_GRAVITY_CROPS.includes(crop) ? "auto" : undefined);
   const transforms = { ...options, width, height, crop, gravity };
-  const nativeLimit = asset
-    ? Math.max(1, Math.min(asset.width, Math.floor(asset.height * width / height)))
-    : Infinity;
-  const useAnalysis = asset && crop === "fill" && !options.blur && !options.grayscale &&
+  const nativeLimit = nativeWidthLimit(asset, width, height);
+  const useAnalysis = crop === "fill" && !options.blur && !options.grayscale &&
     (height === Math.round(width * asset.height / asset.width) ||
       width === Math.round(height * asset.width / asset.height));
   const [jxl, avif, webp] = FORMATS.map(format => {
