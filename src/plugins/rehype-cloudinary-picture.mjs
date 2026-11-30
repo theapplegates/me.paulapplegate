@@ -48,7 +48,8 @@ function picture(properties, cloudName) {
   const data = getPictureData(src, { ...options, loading });
   const attributes = { ...data.img, alt: String(properties.alt), loading, decoding: "async" };
   if (fetchPriority !== undefined) attributes.fetchPriority = fetchPriority;
-  if (properties.className) attributes.className = properties.className;
+  const imageClass = properties.className ?? properties.class;
+  if (imageClass) attributes.className = imageClass;
   if (properties.title) attributes.title = properties.title;
   return element("picture", { className: ["cloudinary-picture"] }, [
     ...data.sources.map((source) => element("source", source)),

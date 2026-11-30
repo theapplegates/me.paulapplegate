@@ -30,6 +30,11 @@ const sample = {
     { transformation: "f_webp,q_auto", breakpoints: [{ width: 320 }, { width: 960 }] },
   ],
 };
+// Responsive rendering requires recorded source dimensions, including for manual crops.
+for (const [cloud, id] of [["paulapplegate-com", "folder/photo"], ["paulapplegate-com", "photo"], ["demo", "photo"]]) {
+  manifest[cloud + "/" + id] = { width: 1600, height: 1200, version: 1 };
+}
+
 const failFile = {
   fail(message) {
     throw new Error(message);
@@ -69,9 +74,9 @@ test("IDs are URL-encoded and invalid responsive widths are rejected", () => {
     getImageUrl("travel/São Paulo, day 1", { cloudName: "demo" }),
     /S%C3%A3o%20Paulo%2C%20day%201/,
   );
-  assert.throws(() => getSrcSet("x", [0, 400]), /positive integers/);
-  assert.throws(() => getSrcSet("x", [NaN]), /positive integers/);
-  assert.throws(() => getPictureData("x"), /width must/);
+  assert.throws(() => getSrcSet("photo", [0, 400]), /positive integers/);
+  assert.throws(() => getSrcSet("photo", [NaN]), /positive integers/);
+  assert.throws(() => getPictureData("x"), /Register this image/);
   assert.throws(() => getImageUrl("https://example.org/photo.jpg"), /public ID/);
 });
 
@@ -86,7 +91,7 @@ test("saved breakpoint ceilings, dimensions, sizes and version work without cred
     assert.match(picture.sources[1].srcset, / 320w, .* 800w$/);
     assert.match(picture.img.srcset, / 320w, .* 960w$/);
     assert.match(picture.img.src, /\/v12345\/blog\/test$/);
-    assert.throws(() => getPictureData("blog/test", { cloudName: "other-cloud" }), /width must/);
+    assert.throws(() => getPictureData("blog/test", { cloudName: "other-cloud" }), /Register this image/);
     const override = getPictureData("blog/test", { cloudName: "test-cloud", widths: [400, 800] });
     assert.match(override.sources[0].srcset, / 400w, .* 800w$/);
   } finally {
@@ -216,7 +221,7 @@ test("Markdown shorthand uses manifest data; missing metadata reports an actiona
     const invalid = fromHtml('<img src="cloudinary:missing" alt="Missing">', { fragment: true });
     assert.throws(
       () => rehypeCloudinaryPicture()(invalid, failFile),
-      /Cloudinary picture: Image width/,
+      /Cloudinary picture: Register this image/,
     );
   } finally {
     delete manifest["test-cloud/blog/test"];
@@ -295,4 +300,17 @@ test("simultaneous asset registrations preserve unrelated assets and the newest 
 test("social previews use JPEG separately from page picture fallbacks", () => {
   assert.match(getOgImageUrl("photo", { cloudName: "demo" }), /f_jpg,q_auto,w_1200,h_630/);
   assert.doesNotMatch(getPictureData("photo", { width: 1200, height: 800 }).img.src, /f_jpg/);
+});
+
+
+test("all responsive paths cap the URL and descriptor at the original crop dimensions", () => {
+  const id = "assets/journal/forest"; // 800 × 533
+  const options = { width: 1000, height: 1000, widths: [400, 800, 1600] };
+  const picture = getPictureData(id, options);
+  for (const srcset of [getSrcSet(id, options.widths, options), ...picture.sources.map(s => s.srcset), picture.img.srcset]) {
+    const pairs = [...srcset.matchAll(/w_(\d+),h_(\d+)[^ ]* (\d+)w/g)];
+    assert.deepEqual(pairs.map(m => m.slice(1)), [["400","400","400"], ["533","533","533"]]);
+  }
+  assert.throws(() => getPictureData("unregistered", options), /Register this image/);
+  assert.throws(() => getSrcSet("unregistered", [800]), /Register this image/);
 });

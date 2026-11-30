@@ -153,6 +153,7 @@ export async function main(args = process.argv.slice(2)) {
     throw new Error(String(error.message).replaceAll(apiSecret, '[redacted]').replaceAll(apiKey, '[redacted]'));
   }
   const asset = await saveAsset(assetFromResponse(result, cloudName, values.sizes));
+  console.log(`Original image: ${asset.width} × ${asset.height} pixels.`);
   console.log('Saved src/data/cloudinary-images.json. Paste this into a Markdown post:\n');
   console.log(`<cloudinary-picture src="${escapeAttribute(asset.publicId)}" cloud-name="${cloudName}" alt="${escapeAttribute(values.alt ?? 'Describe this image')}"></cloudinary-picture>`);
   console.log(`\nFor a post cover, use:\ncoverImage: ${JSON.stringify(asset.publicId)}\ncoverAlt: ${JSON.stringify(values.alt ?? 'Describe this image')}\ncoverCloudName: ${JSON.stringify(cloudName)}`);

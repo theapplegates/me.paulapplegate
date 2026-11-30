@@ -37,6 +37,8 @@ pnpm cloudinary:breakpoints images/blog/photo --existing --alt="A description of
 
 The upload command derives the public ID by removing the leading `src/` or `public/` and the file extension. Commit the updated `src/data/cloudinary-images.json` and use the printed cover fields for a thumbnail or paste the printed tag into the post body. For a registered image, you can also write `![A description](cloudinary:images/blog/photo)`. The Astro build reads the manifest without Cloudinary credentials.
 
+The registration command prints the original pixel dimensions returned by Cloudinary and saves them alongside the breakpoints. Register each image before using it, including images with hand-written width and height attributes. Those attributes describe the intended shape. Responsive URLs are capped by the original dimensions available for that shape. The browser chooses a candidate using the display width and pixel density.
+
 Cloudinary's analysis supplies suggested widths by format. For article photos, the renderer fills gaps near common display widths. Custom crops use widths suited to their placement and stay within the pixels available in the original. Versions, crops, widths, and formats are encoded in delivery URLs. The analysis command discards its temporary derivatives. Cloudinary generates the delivered variants on request.
 
 Use both `width` and `height` to set a custom crop. Use `loading="eager" fetchpriority="high"` on an article's likely LCP image. Other article images lazy-load by default. The HTML prefers JPEG XL, followed by AVIF and a responsive WebP fallback.
