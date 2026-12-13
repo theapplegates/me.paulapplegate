@@ -1,0 +1,17 @@
+---
+import Layout from  "@/layouts/Layout.astro";
+
+interface Props {
+	title?: string | undefined;
+	keywords?: string | undefined;
+	description?: string | undefined;
+	image?: string | undefined;
+}
+const { title, description, keywords, image } = Astro.props;
+---
+
+<Layout title={title} description={description} keywords={keywords} image={image}>
+  <div class="post-wrapper">
+      <slot />
+  </div>
+</Layout>
