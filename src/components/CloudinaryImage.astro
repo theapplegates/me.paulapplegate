@@ -5,8 +5,6 @@ import type { HTMLAttributes } from "astro/types";
 interface Props extends Omit<CloudinaryOptions, "format"> {
   publicId: string;
   alt: string;
-  width?: number;
-  height?: number;
   widths?: number[];
   sizes?: string;
   loading?: "lazy" | "eager";
@@ -24,6 +22,9 @@ const {
   fetchpriority = "auto",
   ...options
 } = Astro.props;
+if (typeof alt !== "string") {
+  throw new Error('Cloudinary images require alt text (use alt="" for decoration).');
+}
 const { sources, img } = getPictureData(publicId, { ...options, loading });
 // Forward Astro's scoped-style attributes to the image as well as its wrapper.
 const scope = Object.fromEntries(
@@ -50,9 +51,12 @@ const scope = Object.fromEntries(
   picture {
     display: block;
   }
-  img {
-    display: block;
-    max-width: 100%;
-    height: auto;
+  /* Keep the defaults below the page's fixed-height and object-fit rules. */
+  @layer base {
+    img {
+      display: block;
+      max-width: 100%;
+      height: auto;
+    }
   }
 </style>

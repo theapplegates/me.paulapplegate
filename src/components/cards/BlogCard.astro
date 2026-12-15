@@ -3,7 +3,8 @@ import CloudinaryImage from "@/components/CloudinaryImage.astro";
 import { ArrowUpRight } from "@lucide/astro";
 const { content, number } = Astro.props;
 const { title, description, publishDate, tags = [], coverImage, coverCloudName, coverAlt, read, link, slug, id } = content;
-const imageWidths = [112, 168, 224, 320, 336, 480];
+// A 4:3 photo must cover the full height of the 83×83 and 154×121 frames.
+const imageWidths = [112, 168, 224, 336, 480];
 const imageSizes = "(max-width: 767px) 111px, 162px";
 const postLink = link || `/blog/${slug || id}`;
 const date = new Date(publishDate);

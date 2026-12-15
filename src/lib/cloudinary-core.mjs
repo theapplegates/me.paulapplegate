@@ -45,10 +45,8 @@ function identity(publicId, cloudName) {
   return { asset, baseUrl: `https://res.cloudinary.com/${cloud}/image/upload`, path: `v${version}/${path}` };
 }
 
-function deliveryUrl(image, options) {
-  const format = options.format ?? "webp";
-  if (![...FORMATS, "jpg"].includes(format)) throw new Error(`Unsupported image format: ${format}`);
-  const t = [`f_${format}`, "q_auto"];
+function resizeParams(options) {
+  const t = [];
   if (options.width !== undefined) t.push(`w_${positiveDimension(options.width, "width")}`);
   if (options.height !== undefined) t.push(`h_${positiveDimension(options.height, "height")}`);
   if (options.crop) {
@@ -62,27 +60,31 @@ function deliveryUrl(image, options) {
     if (options.gravity === "auto" && !AUTO_GRAVITY_CROPS.includes(options.crop)) {
       throw new Error("Auto gravity requires the fill, crop, or thumb crop mode.");
     }
+    if (!options.crop || options.crop === "scale") {
+      throw new Error("Image gravity requires a crop mode that supports positioning.");
+    }
     t.push(`g_${options.gravity}`);
   }
+  return t;
+}
+
+function deliveryUrl(image, options, region) {
+  const format = options.format ?? "webp";
+  if (![...FORMATS, "jpg"].includes(format)) throw new Error(`Unsupported image format: ${format}`);
+  const steps = [];
+  if (region) steps.push(resizeParams(region).join(","));
+  steps.push([`f_${format}`, "q_auto", ...resizeParams(options)].join(","));
   if (options.blur !== undefined) {
     if (!Number.isInteger(options.blur) || options.blur < 1 || options.blur > 2000)
       throw new Error("Blur must be between 1 and 2000.");
-    t.push(`e_blur:${options.blur}`);
+    steps.push(`e_blur:${options.blur}`);
   }
-  if (options.grayscale) t.push("e_grayscale");
-  return `${image.baseUrl}/${t.join(",")}/${image.path}`;
+  if (options.grayscale) steps.push("e_grayscale");
+  return `${image.baseUrl}/${steps.join("/")}/${image.path}`;
 }
 
 export function getImageUrl(publicId, options = {}) {
   return deliveryUrl(identity(publicId, options.cloudName), options);
-}
-
-function candidatesFor(image, widths, options) {
-  const ratio = options.width && options.height ? options.height / options.width : undefined;
-  return widths.map(width => {
-    const height = ratio ? Math.max(1, Math.round(width * ratio)) : undefined;
-    return { width, url: deliveryUrl(image, { ...options, width, height }) };
-  });
 }
 
 function srcSet(candidates) {
@@ -96,21 +98,6 @@ function registeredAsset(image, publicId) {
   positiveDimension(image.asset.width, "width");
   positiveDimension(image.asset.height, "height");
   return image.asset;
-}
-
-function nativeWidthLimit(asset, width, height) {
-  if (width === undefined || height === undefined) return asset.width;
-  positiveDimension(width, "width");
-  positiveDimension(height, "height");
-  const limit = Math.min(asset.width, Math.floor(asset.height * width / height));
-  if (limit < 1) throw new Error("The crop is too narrow for the original dimensions.");
-  return limit;
-}
-
-export function getSrcSet(publicId, widths = DEFAULT_WIDTHS, options = {}) {
-  const image = identity(publicId, options.cloudName);
-  const limit = nativeWidthLimit(registeredAsset(image, publicId), options.width, options.height);
-  return srcSet(candidatesFor(image, pictureWidths(widths, undefined, limit), options));
 }
 
 function pictureWidths(explicitWidths, analyzedWidths, nativeLimit) {
@@ -129,27 +116,55 @@ function pictureWidths(explicitWidths, analyzedWidths, nativeLimit) {
   return normalizeWidths([...widths, limit]);
 }
 
-export function getPictureData(publicId, options = {}) {
+function responsiveImage(publicId, options) {
   const image = identity(publicId, options.cloudName);
   const asset = registeredAsset(image, publicId);
-  const nativeRatio = asset.height / asset.width;
-  const width = positiveDimension(options.width ?? (
-    options.height ? Math.max(1, Math.round(options.height / nativeRatio)) : asset.width
-  ), "width");
-  const height = positiveDimension(options.height ?? Math.max(1, Math.round(width * nativeRatio)), "height");
-  const hint = (options.sizes || asset.sizes || "").trim().replace(/^auto(?:\s*,\s*|$)/i, "") || PROSE_SIZES;
-  const sizes = options.loading === "lazy" ? `auto, ${hint}` : hint;
+  if (options.width !== undefined) positiveDimension(options.width, "width");
+  if (options.height !== undefined) positiveDimension(options.height, "height");
+  const width = options.width ?? Math.max(1, Math.round((options.height ?? asset.height) * asset.width / asset.height));
+  const height = options.height ?? Math.max(1, Math.round(width * asset.height / asset.width));
+  // Rounding a missing HTML dimension must not change the aspect ratio of every derivative.
+  const shape = options.width && options.height ? { width, height } : asset;
+  const heightFor = w => Math.max(1, Math.round(w * shape.height / shape.width));
+  let limit = Math.min(asset.width, Math.floor(asset.height * shape.width / shape.height));
+  if (limit < 1) throw new Error("The crop is too narrow for the original dimensions.");
+
   const crop = options.crop ?? "fill";
   const gravity = options.gravity ?? (AUTO_GRAVITY_CROPS.includes(crop) ? "auto" : undefined);
-  const transforms = { ...options, width, height, crop, gravity };
-  const nativeLimit = nativeWidthLimit(asset, width, height);
+  // c_crop extracts pixels. Extract the same region first, then scale it for each density.
+  let region;
+  if (crop === "crop") {
+    limit = Math.min(limit, width);
+    region = { width: limit, height: heightFor(limit), crop, gravity };
+  }
+  const transforms = region ? { crop: "scale" } : { crop, gravity };
   const useAnalysis = crop === "fill" && !options.blur && !options.grayscale &&
-    (height === Math.round(width * asset.height / asset.width) ||
-      width === Math.round(height * asset.width / asset.height));
-  const [jxl, avif, webp] = FORMATS.map(format => {
-    const widths = pictureWidths(options.widths, useAnalysis ? asset.widths?.[format] : undefined, nativeLimit);
-    return candidatesFor(image, widths, { ...transforms, format });
-  });
+    shape.width * asset.height === shape.height * asset.width;
+  function candidates(format) {
+    const analyzed = useAnalysis ? asset.widths?.[format] : undefined;
+    const widths = pictureWidths(options.widths, analyzed, limit);
+    return widths.map(w => {
+      const params = { ...transforms, format, width: w, height: heightFor(w),
+        blur: options.blur, grayscale: options.grayscale };
+      return { width: w, url: deliveryUrl(image, params, region) };
+    });
+  }
+  return { asset, width, height, candidates };
+}
+
+export function getSrcSet(publicId, widths, options = {}) {
+  const image = responsiveImage(publicId, { ...options, widths });
+  return srcSet(image.candidates(options.format ?? "webp"));
+}
+
+export function getPictureData(publicId, options = {}) {
+  const { asset, width, height, candidates } = responsiveImage(publicId, options);
+  const explicit = options.sizes?.trim();
+  const hint = (explicit || asset.sizes || "").trim().replace(/^auto(?:\s*,\s*|$)/i, "") || PROSE_SIZES;
+  // Explicit sizes can account for pixels outside an object-fit: cover frame.
+  const auto = options.loading === "lazy" && (!explicit || /^auto(?:\s*,|$)/i.test(explicit));
+  const sizes = auto ? `auto, ${hint}` : hint;
+  const [jxl, avif, webp] = FORMATS.map(candidates);
   const fallback = webp.findLast(candidate => candidate.width <= Math.min(width, 960)) ?? webp[0];
   return {
     sources: [

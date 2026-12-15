@@ -1,0 +1,138 @@
+---
+import { getCollection } from "astro:content";
+const posts = (await getCollection("post")).sort((a, b) => b.data.publishDate.valueOf() - a.data.publishDate.valueOf());
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Responsive image checks · Fieldnotes</title>
+  </head>
+  <body>
+    <main>
+      <small>Fieldnotes / Local preview</small>
+      <h1>Responsive image checks</h1>
+      <p>Choose a page and a screen width. Scroll inside the preview to load photos farther down the page.</p>
+      <form>
+        <label>Page
+          <select id="route">
+            <option value="/">Home</option>
+            <option value="/about/">About</option>
+            <option value="/blog/">Journal</option>
+            {posts.map(post => <option value={`/blog/${post.id}/`}>{post.data.title}</option>)}
+          </select>
+        </label>
+        <label>Screen width
+          <select id="width">
+            <option value="390">Phone · 390 px</option>
+            <option value="820">Tablet · 820 px</option>
+            <option value="1280">Desktop · 1280 px</option>
+            {[320, 430, 767, 768, 1000, 1024, 1025, 1440, 1920].map(w => <option value={w}>{w} px</option>)}
+          </select>
+        </label>
+        <button type="submit">Reload preview</button>
+      </form>
+      <p id="status" role="status">Loading preview…</p>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>Photo</th><th>Display (CSS px)</th><th>Selected file (px)</th><th>Loading</th><th>Priority</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <p>Open a file link to see the Cloudinary image. When you switch to a smaller screen, your browser may reuse a larger cached file.</p>
+      <div class="scroll stage"><iframe title="Page preview" width="390" height="850"></iframe></div>
+    </main>
+  </body>
+</html>
+
+<script>
+  const frame = document.querySelector("iframe")!;
+  const route = document.querySelector<HTMLSelectElement>("#route")!;
+  const width = document.querySelector<HTMLSelectElement>("#width")!;
+  const status = document.querySelector("#status")!;
+  const body = document.querySelector("tbody")!;
+
+  function report() {
+    const doc = frame.contentDocument;
+    if (!doc) return;
+    const images = [...doc.images].filter(img => img.clientWidth > 0);
+    const count = images.length === 1 ? "1 photo" : `${images.length} photos`;
+    status.textContent = `${count} in the layout · ${frame.width} px viewport · ${window.devicePixelRatio}× pixel density`;
+    body.replaceChildren();
+    for (const img of images) {
+      const row = body.insertRow();
+      row.insertCell().textContent = img.alt || "Decorative image";
+      row.insertCell().textContent = `${img.width} × ${img.height}`;
+      const file = row.insertCell();
+      if (img.complete && img.naturalWidth && img.currentSrc) {
+        const link = document.createElement("a");
+        link.href = img.currentSrc;
+        link.target = "_blank";
+        link.rel = "noopener";
+        const match = img.currentSrc.match(/f_(\w+),q_auto,w_(\d+),h_(\d+)/);
+        link.textContent = match ? `${match[1].toUpperCase()} · ${match[2]} × ${match[3]}` : "Open image";
+        file.append(link);
+      } else {
+        file.textContent = img.complete ? "Failed to load" : img.loading === "lazy" ? "Waiting for scroll" : "Loading…";
+      }
+      row.insertCell().textContent = img.loading || "eager";
+      row.insertCell().textContent = img.fetchPriority || "auto";
+    }
+  }
+
+  // Batch events and update the table after the browser finishes laying out the preview.
+  let pending = 0;
+  function scheduleReport() {
+    cancelAnimationFrame(pending);
+    pending = requestAnimationFrame(report);
+  }
+  const observer = new ResizeObserver(scheduleReport);
+  frame.addEventListener("load", () => {
+    observer.disconnect();
+    const doc = frame.contentDocument;
+    if (!doc) return;
+    for (const img of doc.images) {
+      observer.observe(img);
+      img.addEventListener("load", scheduleReport);
+      img.addEventListener("error", scheduleReport);
+    }
+    scheduleReport();
+  });
+  function preview() {
+    observer.disconnect();
+    cancelAnimationFrame(pending);
+    status.textContent = "Loading preview…";
+    body.replaceChildren();
+    frame.width = width.value;
+    frame.src = route.value;
+  }
+  document.querySelector("form")!.addEventListener("submit", event => {
+    event.preventDefault();
+    preview();
+  });
+  route.addEventListener("change", preview);
+  width.addEventListener("change", preview);
+  preview();
+</script>
+
+<style is:global>
+  body { margin: 0; background: #fdfaf5; color: #172b43; font: 14px/1.5 system-ui, sans-serif; }
+  main { width: min(94%, 1280px); margin: 2.5rem auto; }
+  small, th, label { font-weight: 600; }
+  small { text-transform: uppercase; letter-spacing: .13em; color: #245ea7; }
+  h1 { margin: .4rem 0; font: 400 clamp(2rem, 5vw, 3rem)/1.1 Georgia, serif; }
+  p { color: #465971; }
+  form { display: flex; gap: 1rem; align-items: end; flex-wrap: wrap; margin: 1.5rem 0; }
+  label { display: grid; gap: .35rem; min-width: 0; }
+  select, button { max-width: 100%; min-width: 0; height: 42px; padding: 0 .9rem; font: inherit; border: 1px solid #aab9cb; border-radius: 6px; background: white; color: inherit; }
+  button { background: #245ea7; color: white; border-color: transparent; cursor: pointer; }
+  .scroll { overflow-x: auto; border: 1px solid #d5dfe7; border-radius: 8px; }
+  table { border-collapse: collapse; width: 100%; background: white; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; padding: .65rem .9rem; border-bottom: 1px solid #e5eaf0; white-space: nowrap; }
+  td:first-child { white-space: normal; min-width: 12rem; }
+  th, .stage { background: #edf2f7; }
+  a { color: #20579e; text-underline-offset: 3px; }
+  iframe { display: block; margin: 0 auto; border: none; background: white; }
+</style>

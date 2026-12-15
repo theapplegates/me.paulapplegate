@@ -41,7 +41,19 @@ The registration command prints the original pixel dimensions returned by Cloudi
 
 Cloudinary's analysis supplies suggested widths by format. For article photos, the renderer fills gaps near common display widths. Custom crops use widths suited to their placement and stay within the pixels available in the original. Versions, crops, widths, and formats are encoded in delivery URLs. The analysis command discards its temporary derivatives. Cloudinary generates the delivered variants on request.
 
-Use both `width` and `height` to set a custom crop. Use `loading="eager" fetchpriority="high"` on an article's likely LCP image. Other article images lazy-load by default. The HTML prefers JPEG XL, followed by AVIF and a responsive WebP fallback.
+Set just `width` or `height` to keep the original aspect ratio. Set both for a custom crop. The default `crop="fill"` fits the requested shape. For a fixed region of the original, use `crop="crop"` with both dimensions. Cloudinary extracts that region once per request and scales it to the selected width.
+
+Use `loading="eager" fetchpriority="high"` for a lead photo visible on page load. Other article images lazy-load by default and use `sizes="auto, …"` with a layout fallback. An explicit `sizes` attribute takes precedence, which is useful when a photo covers a fixed-height frame. Use literal attributes on `<cloudinary-picture>` in Markdown and MDX. For dynamic values, use `CloudinaryImage.astro`.
+
+Every photo uses `<picture>` with a JPEG XL source, an AVIF source and a responsive WebP `<img>` fallback. Social previews use a separate JPEG.
+
+### Check images locally
+
+Run `pnpm dev --port 49383` from the repo and open [Responsive image checks](http://127.0.0.1:49383/image-check). If you already use `pnpm dev`, open [the checker on the default port](http://127.0.0.1:4327/image-check). This page is available only while the development server runs. Production builds omit it.
+
+To run it in the background, use `pnpm dev --background --port 49383`. Check whether it is running with `pnpm dev status` and stop it with `pnpm dev stop`.
+
+Choose a page and a viewport width. The table shows each photo's rendered size, the actual Cloudinary file selected by your browser, and its loading priority. Scroll the page inside the preview to trigger lazy loading. The preview uses your display's pixel density. Try a private window for a fresh selection if the browser reuses a larger cached image.
 
 Verify image changes with `pnpm test` and `pnpm build`.
 

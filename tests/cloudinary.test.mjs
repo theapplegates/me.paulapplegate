@@ -4,6 +4,7 @@ import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fromHtml } from "hast-util-from-html";
+import { createMarkdownProcessor } from "@astrojs/markdown-remark";
 import {
   getPictureData,
   getSrcSet,
@@ -313,4 +314,102 @@ test("all responsive paths cap the URL and descriptor at the original crop dimen
   }
   assert.throws(() => getPictureData("unregistered", options), /Register this image/);
   assert.throws(() => getSrcSet("unregistered", [800]), /Register this image/);
+});
+
+test("a single dimension preserves the original ratio at every density", () => {
+  const id = "assets/journal/forest";
+  const widths = [320, 640, 800, 960];
+  const original = getPictureData(id, { widths });
+  for (const options of [{ width: 400 }, { height: 320 }]) {
+    const picture = getPictureData(id, { ...options, widths });
+    assert.equal(picture.img.width, options.width ?? 480);
+    assert.equal(picture.img.height, options.height ?? 267);
+    assert.equal(picture.img.srcset, original.img.srcset);
+    assert.deepEqual(picture.sources, original.sources);
+    assert.match(picture.img.srcset, /w_800,h_533,.* 800w$/);
+    assert.equal(getSrcSet(id, widths, options), picture.img.srcset);
+  }
+  for (const invalid of [{ width: 0 }, { height: -1 }, { width: NaN }]) {
+    assert.throws(() => getSrcSet(id, widths, invalid), /positive integer/);
+    assert.throws(() => getPictureData(id, invalid), /positive integer/);
+  }
+});
+
+test("standalone srcsets and picture sources use the same format-specific analysis", () => {
+  const id = "images/blog/Contesttantform";
+  const { sources, img } = getPictureData(id);
+  for (const [index, format] of ["jxl", "avif", "webp"].entries()) {
+    assert.equal(getSrcSet(id, undefined, { format }), [...sources, img][index].srcset);
+  }
+});
+
+test("a pixel crop keeps the same region across sizes and chains both effects", () => {
+  const options = { width: 600, height: 400, crop: "crop", gravity: "north", blur: 30, grayscale: true };
+  const widths = [300, 600, 1200];
+  const { sources, img } = getPictureData("photo", { ...options, widths });
+  for (const { srcset } of [...sources, img]) {
+    const candidates = srcset.split(", ");
+    assert.equal(candidates.length, 2);
+    for (const candidate of candidates) {
+      assert.match(candidate, /w_600,h_400,c_crop,g_north\/f_\w+,q_auto,w_\d+,h_\d+,c_scale\/e_blur:30\/e_grayscale\//);
+    }
+    assert.match(candidates[0], /w_300,h_200,c_scale.* 300w$/);
+    assert.match(candidates[1], /w_600,h_400,c_scale.* 600w$/);
+  }
+  assert.equal(getSrcSet("photo", widths, options), img.srcset);
+  assert.throws(() => getPictureData("photo", { crop: "scale", gravity: "face" }), /gravity/);
+});
+
+test("explicit cover sizes win over auto sizing and eager images never get auto", () => {
+  const hint = "(max-width: 767px) 111px, 162px";
+  for (const [loading, sizes, expected] of [
+    ["lazy", hint, hint],
+    ["lazy", `auto, ${hint}`, `auto, ${hint}`],
+    ["eager", `auto, ${hint}`, hint],
+  ]) {
+    const { sources, img } = getPictureData("photo", { loading, sizes });
+    assert.ok([...sources, img].every(part => part.sizes === expected));
+  }
+});
+
+test("real Markdown renders figure captions and URL-encoded IDs without double encoding", async () => {
+  const id = "blog/café photo";
+  manifest[`demo/${id}`] = { width: 800, height: 600, version: 123 };
+  try {
+    const processor = await createMarkdownProcessor({
+      syntaxHighlight: false,
+      rehypePlugins: [[rehypeCloudinaryPicture, { cloudName: "demo" }]],
+    });
+    const { code } = await processor.render([
+      '![Café](cloudinary:blog/caf%C3%A9%20photo "Day one")',
+      '<figure>\n<cloudinary-picture src="photo" alt=""></cloudinary-picture>\n<figcaption>View</figcaption>\n</figure>',
+      '<img src="cloudinary:photo" alt="Photo">',
+      '<img src="/ordinary.png" alt="Local">',
+      '`<cloudinary-picture src="missing" alt="code">`',
+    ].join("\n\n"));
+    assert.equal(code.match(/<picture /g)?.length, 3);
+    assert.equal(code.match(/type="image\/jxl"/g)?.length, 3);
+    assert.equal(code.match(/type="image\/avif"/g)?.length, 3);
+    assert.match(code, /f_webp[^"]+\/v123\/blog\/caf%C3%A9%20photo"/);
+    assert.match(code, /title="Day one"/);
+    assert.match(code, /<figcaption>View<\/figcaption>/);
+    assert.match(code, /<img src="\/ordinary.png" alt="Local">/);
+    assert.match(code, /<code>.*cloudinary-picture/);
+  } finally {
+    delete manifest[`demo/${id}`];
+  }
+});
+
+test("MDX protects existing pictures and rejects dynamic alt text during static conversion", () => {
+  const node = {
+    type: "mdxJsxTextElement", name: "img", attributes: [
+      { type: "mdxJsxAttribute", name: "src", value: "cloudinary:photo" },
+      { type: "mdxJsxAttribute", name: "alt", value: { type: "mdxJsxAttributeValueExpression", value: "label" } },
+    ],
+  };
+  const convert = rehypeCloudinaryPicture();
+  const existing = { type: "mdxJsxFlowElement", name: "picture", children: [node] };
+  convert({ type: "root", children: [existing] }, failFile);
+  assert.equal(existing.children[0], node);
+  assert.throws(() => convert({ type: "root", children: [node] }, failFile), /literal value for alt/);
 });
