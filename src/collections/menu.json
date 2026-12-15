@@ -8,6 +8,10 @@
     "url": "/blog"
   },
   {
+    "name": "Public key",
+    "url": "/public-key"
+  },
+  {
     "name": "Explore",
     "children": [
       {

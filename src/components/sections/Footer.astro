@@ -1,6 +1,48 @@
 ---
+import PublicKeyIcon from "@/components/ui/PublicKeyIcon.astro";
+import { keyFilename, keyFingerprint } from "@/data/public-key";
 import Logo from "@/components/ui/Logo.astro";
 import ToTop from "@/components/widgets/ToTop.astro";
 import { ArrowUpRight } from "@lucide/astro";
 ---
-<footer class="journal-footer"><div class="site-container"><div class="journal-footer-main"><div><Logo/><p>A journal for the curious.<br/>A little more room for life.</p></div><div><span class="journal-eyebrow">WANDER A LITTLE</span><a href="/blog">The journal</a><a href="/about">About this space</a><a href="/rss.xml">RSS feed</a></div><div><span class="journal-eyebrow">MADE WITH CARE</span><a href="/design">Design guide</a><a href="/elements">All elements</a><a href="https://orama.com" target="_blank" rel="noopener noreferrer">Search by Orama <ArrowUpRight size={13}/></a></div></div><div class="journal-footer-bottom"><span>© {new Date().getFullYear()} Living Life</span><span>Built with Astro · Inspired by the everyday</span><a href="https://github.com/ricocc/ricoui-astro-starter" target="_blank" rel="noopener noreferrer">Template credits ↗</a></div></div></footer><ToTop/>
+<footer class="journal-footer"><div class="site-container"><div class="journal-footer-main"><div><Logo/><p>A journal for the curious.<br/>A little more room for life.</p></div><div><span class="journal-eyebrow">WANDER A LITTLE</span><a href="/blog">The journal</a><a href="/about">About this space</a><a href="/rss.xml">RSS feed</a></div><div><span class="journal-eyebrow">MADE WITH CARE</span><a href="/design">Design guide</a><a href="/elements">All elements</a><a href="https://orama.com" target="_blank" rel="noopener noreferrer">Search by Orama <ArrowUpRight size={13}/></a></div></div>
+  <div class="key-row">
+    <a class="key-label" href="/public-key"><PublicKeyIcon />OpenPGP public key</a>
+    <a class="key-fingerprint" href={`/${keyFilename}`} download
+      aria-label={`Download Paul Applegate’s public key, fingerprint ${keyFingerprint}`}>
+      {keyFingerprint}
+    </a>
+  </div>
+<div class="journal-footer-bottom"><span>© {new Date().getFullYear()} Living Life</span><span>Built with Astro · Inspired by the everyday</span><a href="https://github.com/ricocc/ricoui-astro-starter" target="_blank" rel="noopener noreferrer">Template credits ↗</a></div></div></footer><ToTop/>
+
+<style>
+  .key-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.75rem 2rem;
+    padding: 1.4rem 0;
+    border-top: 1px solid var(--journal-line);
+  }
+  .key-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.65rem;
+    font-size: 0.8125rem;
+    font-weight: 500;
+  }
+  .key-label :global(svg) {
+    width: 26px;
+    height: 26px;
+    color: var(--color-primary);
+  }
+  .key-fingerprint {
+    min-width: 0;
+    font: 0.75rem/1.9 var(--font-mono);
+    overflow-wrap: anywhere;
+  }
+  .key-row a:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.25rem;
+  }
+</style>

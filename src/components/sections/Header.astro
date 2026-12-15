@@ -12,6 +12,7 @@ type MenuItem = {
 };
 
 const menuItems = menus as MenuItem[];
+const currentPath = Astro.url.pathname.replace(/\/$/, "") || "/";
 const themeIds = themes.map((theme) => theme.id);
 const themeTokenMap = Object.fromEntries(themes.map((theme) => [theme.id, theme.tokens]));
 const defaultThemeId = themeSettings.defaultThemeId;
@@ -146,6 +147,7 @@ const activeThemeName = themes.find((theme) => theme.id === defaultThemeId)?.nam
               return (
                 <a
                   href={menu.url}
+                  aria-current={currentPath === menu.url ? "page" : undefined}
                   class="group relative flex items-center justify-between sm:justify-center w-full sm:w-auto px-3 py-3 sm:py-2 sm:px-3 md:px-4 font-medium tracking-wide duration-200 ease-out rounded-lg sm:rounded-none text-neutral-700 dark:text-neutral-200 hover:text-primary hover:bg-primary/5 sm:hover:bg-transparent dark:hover:text-white dark:hover:bg-primary/10 sm:dark:hover:bg-transparent active:scale-[0.98] sm:active:scale-100 transition-all text-left sm:text-center"
                 >
                   <span>{menu.name}</span>
@@ -485,6 +487,19 @@ const activeThemeName = themes.find((theme) => theme.id === defaultThemeId)?.nam
   /* Ensure Logo doesn't shrink on mobile */
   .flex-shrink-0 {
     min-width: fit-content;
+  }
+
+  /* Keep top-level links on one line as the header controls expand. */
+  #menu > div > a { white-space: nowrap; }
+  @media (min-width: 640px) and (max-width: 919px) {
+    .journal-search-trigger span { display: none; }
+    #menu > div > a, .dropdown-toggle { padding-inline: 0.5rem; }
+  }
+  @media (min-width: 1024px) and (max-width: 1159px) {
+    #activeThemeLabel { display: none; }
+  }
+  @media (max-width: 350px) {
+    #site-container { padding-inline: 0.65rem; }
   }
 
   /* Tablet compact layout */
