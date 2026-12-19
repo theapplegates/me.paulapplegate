@@ -1,10 +1,9 @@
 ---
-import CloudinaryImage from "@/components/CloudinaryImage.astro";
+import JimpImage from "@/components/JimpImage.astro";
 import { ArrowUpRight } from "@lucide/astro";
 const { content, number } = Astro.props;
-const { title, description, publishDate, tags = [], coverImage, coverCloudName, coverAlt, read, link, slug, id } = content;
+const { title, description, publishDate, tags = [], coverImage, coverAlt, read, link, slug, id } = content;
 // A 4:3 photo must cover the full height of the 83×83 and 154×121 frames.
-const imageWidths = [112, 168, 224, 336, 480];
 const imageSizes = "(max-width: 767px) 111px, 162px";
 const postLink = link || `/blog/${slug || id}`;
 const date = new Date(publishDate);
@@ -12,13 +11,9 @@ const date = new Date(publishDate);
 <article class="journal-post-row">
   <a href={postLink} class="journal-post-image" tabindex="-1" aria-hidden="true">
     {coverImage ? (
-      <CloudinaryImage
-        publicId={coverImage}
-        cloudName={coverCloudName}
+      <JimpImage
+        src={coverImage}
         alt={coverAlt || ""}
-        width={480}
-        height={360}
-        widths={imageWidths}
         sizes={imageSizes}
       />
     ) : <span aria-hidden="true">✦</span>}

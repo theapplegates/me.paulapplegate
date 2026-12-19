@@ -34,14 +34,14 @@
 		"pnpm": ">=9"
 	},
 	"scripts": {
-		"dev": "astro dev",
-		"start": "astro dev",
-		"build": "astro check && astro build",
+		"dev": "node scripts/images.mjs && astro dev",
+		"start": "node scripts/images.mjs && astro dev",
+		"build": "node scripts/images.mjs && astro check && astro build && node scripts/check-images.mjs",
 		"preview": "astro preview",
-		"test": "node --test tests/*.test.mjs",
-		"cloudinary:breakpoints": "node scripts/cloudinary-breakpoints.mjs",
+		"test": "node scripts/images.mjs && node --test tests/*.test.mjs",
 		"astro": "astro",
-		"check": "biome check --apply-unsafe ."
+		"check": "biome check --apply-unsafe .",
+		"images": "node scripts/images.mjs"
 	},
 	"devDependencies": {
 		"@astrojs/check": "^0.9.10",
@@ -58,11 +58,15 @@
 		"@astrojs/mdx": "^7.0.5",
 		"@astrojs/rss": "^4.0.19",
 		"@astrojs/sitemap": "^3.7.3",
+		"@jimp/core": "2.3.1",
+		"@jimp/wasm-avif": "2.3.1",
+		"@jimp/wasm-jxl": "2.3.1",
+		"@jimp/wasm-webp": "2.3.1",
 		"@lucide/astro": "^1.27.0",
 		"@orama/orama": "^3.1.18",
 		"@tailwindcss/vite": "^4.1.14",
-		"cloudinary": "^2.11.0",
-		"hast-util-from-html": "^2.0.3"
+		"hast-util-from-html": "^2.0.3",
+		"jimp": "2.3.1"
 	},
 	"allowScripts": {
 		"@biomejs/biome@1.7.3": true

@@ -1,5 +1,5 @@
 import { fromHtml } from "hast-util-from-html";
-import { getPictureData } from "../lib/cloudinary-core.mjs";
+import { getPictureData } from "../lib/jimp-picture.mjs";
 
 const element = (tagName, properties, children = []) => ({
   type: "element",
@@ -14,13 +14,13 @@ function propertiesOf(node) {
   const properties = {};
   for (const attribute of node.attributes ?? []) {
     if (attribute.type !== "mdxJsxAttribute") {
-      throw new Error("Use explicit attributes on cloudinary-picture instead of a spread.");
+      throw new Error("Use explicit attributes on jimp-picture instead of a spread.");
     }
     let value = attribute.value ?? true;
     if (typeof value === "object") {
       const expression = value.data?.estree?.body?.[0]?.expression;
       if (expression?.type !== "Literal" || !["string", "number", "boolean"].includes(typeof expression.value)) {
-        throw new Error(`Use a literal value for ${attribute.name} on cloudinary-picture.`);
+        throw new Error(`Use a literal value for ${attribute.name} on jimp-picture.`);
       }
       value = expression.value;
     }
@@ -29,49 +29,40 @@ function propertiesOf(node) {
   return properties;
 }
 
-function isCloudinaryImage(node) {
+function isJimpImage(node) {
   const tag = node.tagName ?? node.name;
-  if (tag === "cloudinary-picture") return true;
+  if (tag === "jimp-picture") return true;
   if (tag !== "img") return false;
   const src = node.properties?.src ?? node.attributes?.find(attribute => attribute.name === "src")?.value;
-  return typeof src === "string" && src.startsWith("cloudinary:");
+  return typeof src === "string" && src.startsWith("jimp:");
 }
 
-function picture(properties, cloudName) {
-  const src = properties.src || properties.publicid || properties.publicId;
+function picture(properties) {
+  const src = properties.src;
   if (typeof properties.alt !== "string")
-    throw new Error('Cloudinary images require alt text (use alt="" for decoration).');
-  const options = { cloudName: properties["cloud-name"] || properties.cloudname || properties.cloudName || cloudName };
-  for (const key of ["width", "height", "blur"]) {
-    if (properties[key] !== undefined) options[key] = Number(properties[key]);
-  }
-  for (const key of ["sizes", "crop", "gravity"]) {
-    if (properties[key]) options[key] = properties[key];
-  }
-  if (properties.widths) options.widths = String(properties.widths).split(",").map(Number);
-  if (properties.grayscale !== undefined) options.grayscale = String(properties.grayscale) !== "false";
+    throw new Error('Jimp images require alt text (use alt="" for decoration).');
   const loading = properties.loading || "lazy";
   if (!["lazy", "eager"].includes(loading)) throw new Error("Image loading must be lazy or eager.");
   const fetchPriority = properties.fetchPriority ?? properties.fetchpriority;
   if (fetchPriority !== undefined && !["high", "low", "auto"].includes(fetchPriority)) {
     throw new Error("Image fetchpriority must be high, low, or auto.");
   }
-  // Markdown URL destinations arrive percent-encoded. Plain public IDs are already literal.
-  const publicId = typeof src === "string" && src.startsWith("cloudinary:") ? decodeURIComponent(src) : src;
-  const data = getPictureData(publicId, { ...options, loading });
+  // Markdown URL destinations arrive percent-encoded. Plain keys are already literal.
+  const key = typeof src === "string" && src.startsWith("jimp:") ? decodeURIComponent(src.slice(5)) : src;
+  const data = getPictureData(key, { sizes: properties.sizes, loading });
   const attributes = { ...data.img, alt: properties.alt, loading, decoding: "async" };
   if (fetchPriority !== undefined) attributes.fetchPriority = fetchPriority;
   const imageClass = properties.className ?? properties.class;
   if (imageClass) attributes.className = imageClass;
   if (properties.title) attributes.title = properties.title;
-  return element("picture", { className: ["cloudinary-picture"] }, [
+  return element("picture", { className: ["jimp-picture"] }, [
     ...data.sources.map((source) => element("source", source)),
     element("img", attributes),
   ]);
 }
 
-/** Supports ordinary ![alt](cloudinary:public-id) and an import-free custom HTML tag in .md and .mdx. */
-export default function rehypeCloudinaryPicture({ cloudName } = {}) {
+/** Supports ordinary ![alt](jimp:photo-key) and an import-free custom HTML tag in .md and .mdx. */
+export default function rehypeJimpPicture() {
   return (tree, file) => {
     function walk(parent) {
       if (["pre", "code", "picture"].includes(parent.tagName ?? parent.name)) return;
@@ -79,18 +70,18 @@ export default function rehypeCloudinaryPicture({ cloudName } = {}) {
         const node = parent.children[index];
         try {
           // Markdown can group the whole figure, including its caption, into one raw node.
-          if (node.type === "raw" && /<cloudinary-picture\b|<img\b[^>]*\bsrc\s*=\s*["']?cloudinary:/i.test(node.value)) {
+          if (node.type === "raw" && /<jimp-picture\b|<img\b[^>]*\bsrc\s*=\s*["']?jimp:/i.test(node.value)) {
             const fragment = fromHtml(node.value, { fragment: true });
             walk(fragment);
             parent.children.splice(index, 1, ...fragment.children);
             index += fragment.children.length - 1;
-          } else if (isCloudinaryImage(node)) {
-            parent.children[index] = picture(propertiesOf(node), cloudName);
+          } else if (isJimpImage(node)) {
+            parent.children[index] = picture(propertiesOf(node));
           } else {
             walk(node);
           }
         } catch (error) {
-          file.fail(`Cloudinary picture: ${error.message}`, node);
+          file.fail(`Jimp picture: ${error.message}`, node);
         }
       }
     }

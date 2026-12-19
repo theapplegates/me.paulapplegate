@@ -11,11 +11,11 @@
 
 
  /* Markdown images share the same responsive picture pipeline. */
-.cloudinary-picture {
+.jimp-picture {
   display: block;
 }
 
-.cloudinary-picture img {
+.jimp-picture img {
   display: block;
   width: 100%;
   height: auto;

@@ -6,7 +6,7 @@ import { unified } from "@astrojs/markdown-remark";
 import { fileURLToPath } from "url";
 import path from "path";
 import { loadEnv } from "vite";
-import rehypeCloudinaryPicture from "./src/plugins/rehype-cloudinary-picture.mjs";
+import rehypeJimpPicture from "./src/plugins/rehype-jimp-picture.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const env = loadEnv(process.env.NODE_ENV || "production", __dirname, "PUBLIC_");
@@ -31,9 +31,7 @@ export default defineConfig({
 
   markdown: {
     processor: unified({
-      rehypePlugins: [
-        [rehypeCloudinaryPicture, { cloudName: env.PUBLIC_CLOUDINARY_CLOUD_NAME }],
-      ],
+      rehypePlugins: [rehypeJimpPicture],
     }),
   },
 

@@ -1,11 +1,10 @@
 ---
-import { getPictureData, type CloudinaryOptions } from "../lib/cloudinary";
+import { getPictureData } from "../lib/jimp-picture.mjs";
 import type { HTMLAttributes } from "astro/types";
 
-interface Props extends Omit<CloudinaryOptions, "format"> {
-  publicId: string;
+interface Props {
+  src: string;
   alt: string;
-  widths?: number[];
   sizes?: string;
   loading?: "lazy" | "eager";
   fetchpriority?: "high" | "low" | "auto";
@@ -14,18 +13,18 @@ interface Props extends Omit<CloudinaryOptions, "format"> {
 }
 
 const {
-  publicId,
+  src,
   alt,
   class: className,
   pictureClass,
   loading = "lazy",
   fetchpriority = "auto",
-  ...options
+  sizes
 } = Astro.props;
 if (typeof alt !== "string") {
-  throw new Error('Cloudinary images require alt text (use alt="" for decoration).');
+  throw new Error('Jimp images require alt text (use alt="" for decoration).');
 }
-const { sources, img } = getPictureData(publicId, { ...options, loading });
+const { sources, img } = getPictureData(src, { sizes, loading });
 // Forward Astro's scoped-style attributes to the image as well as its wrapper.
 const scope = Object.fromEntries(
   Object.entries(Astro.props).filter(([key]) => key.startsWith("data-astro-cid-")),
