@@ -38,5 +38,6 @@ Thumbs.db
 *.temp
 .cache/
 
-# Interrupted Cloudinary manifest write
-/src/data/cloudinary-images.json.lock
+# Local Jimp output
+/public/jimp/
+/src/data/jimp-generated.json

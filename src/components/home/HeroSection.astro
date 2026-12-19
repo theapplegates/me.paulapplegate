@@ -1,7 +1,7 @@
 ---
 import Button from "@/components/ui/Button.astro";
 import Badge from "@/components/ui/Badge.astro";
-import CloudinaryImage from "@/components/CloudinaryImage.astro";
+import JimpImage from "@/components/JimpImage.astro";
 import { ArrowUpRight, ArrowDown } from "@lucide/astro";
 ---
 <section class="site-container journal-hero">
@@ -15,12 +15,8 @@ import { ArrowUpRight, ArrowDown } from "@lucide/astro";
   <figure class="journal-hero-figure">
     <div class="journal-photo-wrap">
       <!-- Allow for the width cropped away when this photo covers the fixed-height frame. -->
-      <CloudinaryImage
-        publicId="assets/journal/lake"
-        cloudName="paulapplegate-com"
-        width={1400}
-        height={933}
-        widths={[480, 640, 768, 960, 1200, 1400]}
+      <JimpImage
+        src="hero"
         sizes="(max-width: 767px) max(450px, calc(100vw - 2rem)), (max-width: 1000px) 586px, 631px"
         alt="An alpine lake reflecting mountains and a quiet lakeside cabin"
         loading="eager"

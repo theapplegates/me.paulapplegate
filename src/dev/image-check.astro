@@ -41,7 +41,7 @@ const posts = (await getCollection("post")).sort((a, b) => b.data.publishDate.va
           <tbody></tbody>
         </table>
       </div>
-      <p>Open a file link to see the Cloudinary image. When you switch to a smaller screen, your browser may reuse a larger cached file.</p>
+      <p>Open a file link to see the local Jimp image. When you switch to a smaller screen, your browser may reuse a larger cached file.</p>
       <div class="scroll stage"><iframe title="Page preview" width="390" height="850"></iframe></div>
     </main>
   </body>
@@ -71,8 +71,8 @@ const posts = (await getCollection("post")).sort((a, b) => b.data.publishDate.va
         link.href = img.currentSrc;
         link.target = "_blank";
         link.rel = "noopener";
-        const match = img.currentSrc.match(/f_(\w+),q_auto,w_(\d+),h_(\d+)/);
-        link.textContent = match ? `${match[1].toUpperCase()} · ${match[2]} × ${match[3]}` : "Open image";
+        const match = img.currentSrc.match(/-(\d+)x(\d+)\.(jxl|avif|webp)$/i);
+        link.textContent = match ? `${match[3].toUpperCase()} · ${match[1]} × ${match[2]}` : "Open image";
         file.append(link);
       } else {
         file.textContent = img.complete ? "Failed to load" : img.loading === "lazy" ? "Waiting for scroll" : "Loading…";
