@@ -1,0 +1,61 @@
+---
+import { getPictureData } from "../lib/jimp-picture.mjs";
+import type { HTMLAttributes } from "astro/types";
+
+interface Props {
+  src: string;
+  alt: string;
+  sizes?: string;
+  loading?: "lazy" | "eager";
+  fetchpriority?: "high" | "low" | "auto";
+  class?: string;
+  pictureClass?: string;
+}
+
+const {
+  src,
+  alt,
+  class: className,
+  pictureClass,
+  loading = "lazy",
+  fetchpriority = "auto",
+  sizes
+} = Astro.props;
+if (typeof alt !== "string") {
+  throw new Error('Jimp images require alt text (use alt="" for decoration).');
+}
+const { sources, img } = getPictureData(src, { sizes, loading });
+// Forward Astro's scoped-style attributes to the image as well as its wrapper.
+const scope = Object.fromEntries(
+  Object.entries(Astro.props).filter(([key]) => key.startsWith("data-astro-cid-")),
+);
+---
+
+<picture class={pictureClass} {...scope}>
+  {sources.map((source) => (
+    <source {...source} />
+  ))}
+  <img
+    {...(img as HTMLAttributes<"img">)}
+    {...scope}
+    alt={alt}
+    loading={loading}
+    fetchpriority={fetchpriority}
+    decoding="async"
+    class={className}
+  />
+</picture>
+
+<style>
+  picture {
+    display: block;
+  }
+  /* Keep the defaults below the page's fixed-height and object-fit rules. */
+  @layer base {
+    img {
+      display: block;
+      max-width: 100%;
+      height: auto;
+    }
+  }
+</style>

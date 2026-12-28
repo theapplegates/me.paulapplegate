@@ -1,0 +1,28 @@
+---
+import JimpImage from "@/components/JimpImage.astro";
+import { ArrowUpRight } from "@lucide/astro";
+const { content, number } = Astro.props;
+const { title, description, publishDate, tags = [], coverImage, coverAlt, read, link, slug, id } = content;
+// A 4:3 photo must cover the full height of the 83×83 and 154×121 frames.
+const imageSizes = "(max-width: 767px) 111px, 162px";
+const postLink = link || `/blog/${slug || id}`;
+const date = new Date(publishDate);
+---
+<article class="journal-post-row">
+  <a href={postLink} class="journal-post-image" tabindex="-1" aria-hidden="true">
+    {coverImage ? (
+      <JimpImage
+        src={coverImage}
+        alt={coverAlt || ""}
+        sizes={imageSizes}
+      />
+    ) : <span aria-hidden="true">✦</span>}
+  </a>
+  <div class="journal-post-copy">
+    <div class="journal-post-meta"><span>{tags[0] || 'Fieldnotes'}</span><span aria-hidden="true">/</span><time datetime={date.toISOString()}>{date.toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'})}</time>{read && <><span aria-hidden="true">/</span><span>{read} min read</span></>}</div>
+    <h2><a href={postLink}>{title}</a></h2>
+    <p>{description}</p>
+    <a href={postLink} class="journal-read-more" aria-label={`Read more: ${title}`}>Read more <ArrowUpRight size={15}/></a>
+  </div>
+  {number && <span class="journal-post-number" aria-hidden="true">{String(number).padStart(2,'0')}</span>}
+</article>

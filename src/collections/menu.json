@@ -1,0 +1,35 @@
+[
+  {
+    "name": "Home",
+    "url": "/"
+  },
+  {
+    "name": "Journal",
+    "url": "/blog"
+  },
+  {
+    "name": "Public key",
+    "url": "/public-key"
+  },
+  {
+    "name": "Explore",
+    "children": [
+      {
+        "name": "About the journal",
+        "url": "/about"
+      },
+      {
+        "name": "Design guide",
+        "url": "/design"
+      },
+      {
+        "name": "Elements",
+        "url": "/elements"
+      },
+      {
+        "name": "RSS feed",
+        "url": "/rss.xml"
+      }
+    ]
+  }
+]

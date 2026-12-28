@@ -1,0 +1,12 @@
+{
+  	"extends": "astro/tsconfigs/base",
+	"exclude": ["dist", "me-paulapple"],
+	"compilerOptions": {
+		"strictNullChecks": true,
+		"baseUrl": ".",
+		"paths": {
+			"@/*": ["src/*"]
+		},
+		"typeRoots": ["./node_modules/@types"]
+	}
+}

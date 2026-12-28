@@ -1,0 +1,158 @@
+---
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import Layout from "@/layouts/Layout.astro";
+import PublicKeyIcon from "@/components/ui/PublicKeyIcon.astro";
+import { keyFilename, keyFingerprint } from "@/data/public-key";
+
+// Render the same public file that the download link serves.
+const publicKey = readFileSync(join(process.cwd(), "public", keyFilename), "utf8");
+if (!publicKey.startsWith("-----BEGIN PGP PUBLIC KEY BLOCK-----") ||
+    !publicKey.trimEnd().endsWith("-----END PGP PUBLIC KEY BLOCK-----")) {
+  throw new Error("Expected an ASCII-armored OpenPGP public key.");
+}
+---
+
+<Layout
+  title="OpenPGP Public Key | Paul Applegate"
+  description="Paul Applegate’s public OpenPGP key, fingerprint, and download."
+>
+  <main class="inner-container key-page" aria-labelledby="key-title">
+    <a class="journal-text-link" href="/">← Back to Living Life</a>
+    <div class="identity">
+      <PublicKeyIcon />
+      <p class="journal-eyebrow">IDENTITY &amp; CORRESPONDENCE</p>
+    </div>
+    <h1 id="key-title">A public key.<br /><em>A personal signature.</em></h1>
+    <p class="intro">Paul Applegate’s post-quantum OpenPGP public key.</p>
+
+    <div class="actions">
+      <a href={`/${keyFilename}`} download>Download public key ↓</a>
+      <button id="copy-pgp-key" type="button" aria-controls="pgp-public-key">Copy key</button>
+      <span id="pgp-copy-status" role="status"></span>
+    </div>
+
+    <dl>
+      <div class="fingerprint">
+        <dt>Fingerprint (v6)</dt>
+        <dd>{keyFingerprint}</dd>
+      </div>
+      <div><dt>Primary algorithm</dt><dd>SLH-DSA-SHAKE-256s</dd></div>
+      <div><dt>Encryption subkey</dt><dd>ML-KEM-1024 + X448</dd></div>
+      <div><dt>Hash algorithm</dt><dd>SHA3-512</dd></div>
+      <div><dt>OpenPGP profile</dt><dd>v6 / RFC 9580 framing</dd></div>
+    </dl>
+    <p class="compatibility">
+      Experimental post-quantum algorithms require <a href="https://sequoia-pgp.org">compatible software</a>.
+    </p>
+    <details>
+      <summary>View ASCII-armored public key</summary>
+      <pre id="pgp-public-key" tabindex="0" aria-label="ASCII-armored public key"><code>{publicKey}</code></pre>
+    </details>
+  </main>
+</Layout>
+
+<script>
+  const button = document.querySelector<HTMLButtonElement>("#copy-pgp-key");
+  const status = document.querySelector("#pgp-copy-status");
+  const block = document.querySelector<HTMLPreElement>("#pgp-public-key");
+  button?.addEventListener("click", async () => {
+    if (!block?.textContent || !status) return;
+    try {
+      await navigator.clipboard.writeText(block.textContent);
+      status.textContent = "Public key copied.";
+    } catch {
+      block.closest("details")?.setAttribute("open", "");
+      block.focus();
+      const range = document.createRange();
+      range.selectNodeContents(block);
+      const selection = window.getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+      status.textContent = "Copy the key below, or use Download.";
+    }
+  });
+</script>
+
+<style>
+  .key-page {
+    padding-top: clamp(1.75rem, 4vw, 3.25rem);
+    --key-line: 1px solid var(--journal-line);
+  }
+  .identity {
+    display: flex;
+    align-items: center;
+    gap: 0.875rem;
+    margin-top: 2rem;
+  }
+  .identity :global(svg) {
+    width: 42px;
+    height: 42px;
+    color: var(--color-primary);
+  }
+  h1 {
+    font: clamp(2.55rem, 7vw, 4.5rem)/1.08 var(--font-brand);
+    margin: 1.15rem 0;
+  }
+  .intro { font-size: 0.95rem; line-height: 1.7; }
+  .actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin: 1.75rem 0 2rem;
+  }
+  .actions a, button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    padding: 0.65rem 1rem;
+    font-size: 0.85rem;
+    font-weight: 500;
+    border-radius: 0.75rem;
+    cursor: pointer;
+  }
+  .actions a {
+    color: var(--color-btn-primary-text);
+    background: var(--color-btn-primary);
+  }
+  .actions a:hover { background: var(--color-btn-primary-hover); }
+  button { border: var(--key-line); }
+  button:hover, details:hover { border-color: var(--color-primary); }
+  #pgp-copy-status, .compatibility { font-size: 0.8125rem; line-height: 1.7; }
+  #pgp-copy-status:empty { display: none; }
+  dl {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 2rem;
+    border-top: var(--key-line);
+  }
+  dl > div { padding: 1.1rem 0; border-bottom: var(--key-line); }
+  dt { font-size: 0.75rem; color: var(--color-text-tertiary); margin-bottom: 0.4rem; }
+  dd { font-size: 0.9rem; overflow-wrap: anywhere; }
+  .fingerprint { grid-column: 1 / -1; }
+  .fingerprint dd { font: 0.875rem/1.9 var(--font-mono); }
+  .compatibility { padding: 1.5rem 0; }
+  .compatibility a { text-decoration: underline; text-underline-offset: 0.2em; }
+  details {
+    border: var(--key-line);
+    border-radius: 0.75rem;
+    background: var(--color-bg-secondary);
+  }
+  summary { padding: 1rem; cursor: pointer; font-size: 0.85rem; font-weight: 500; }
+  pre {
+    max-height: 25rem;
+    overflow: auto;
+    padding: 1rem;
+    border-top: var(--key-line);
+    font: 0.75rem/1.6 var(--font-mono);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    user-select: all;
+  }
+  @media (max-width: 480px) {
+    dl { grid-template-columns: minmax(0, 1fr); }
+    .actions a, button { padding-inline: 0.75rem; }
+  }
+</style>
