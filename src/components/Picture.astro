@@ -1,5 +1,5 @@
 ---
-import { getPictureData } from "../lib/jimp-picture.mjs";
+import { getPictureData } from "../lib/images.mjs";
 import type { HTMLAttributes } from "astro/types";
 
 interface Props {
@@ -22,7 +22,7 @@ const {
   sizes
 } = Astro.props;
 if (typeof alt !== "string") {
-  throw new Error('Jimp images require alt text (use alt="" for decoration).');
+  throw new Error('Images require alt text (use alt="" for decoration).');
 }
 const { sources, img } = getPictureData(src, { sizes, loading });
 // Forward Astro's scoped-style attributes to the image as well as its wrapper.
@@ -32,7 +32,7 @@ const scope = Object.fromEntries(
 ---
 
 <picture class={pictureClass} {...scope}>
-  {sources.map((source) => (
+  {sources.map((source: Record<string, string>) => (
     <source {...source} />
   ))}
   <img

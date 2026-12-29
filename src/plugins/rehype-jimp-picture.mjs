@@ -1,5 +1,5 @@
 import { fromHtml } from "hast-util-from-html";
-import { getPictureData } from "../lib/jimp-picture.mjs";
+import { getPictureData } from "../lib/images.mjs";
 
 const element = (tagName, properties, children = []) => ({
   type: "element",

@@ -1,54 +1,203 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import test from "node:test";
 import { createMarkdownProcessor } from "@astrojs/markdown-remark";
-import { createJimp } from "@jimp/core";
-import { defaultFormats } from "jimp";
-import jxl from "@jimp/wasm-jxl";
-import avif from "@jimp/wasm-avif";
-import webp from "@jimp/wasm-webp";
-import { getPictureData, socialImage } from "../src/lib/jimp-picture.mjs";
-import photos from "../src/data/jimp-generated.json" with { type: "json" };
+import sharp from "sharp";
+import { layout, loadImagesConfig } from "../images.config.mjs";
+import { evaluateSizes, normalizeLayout, renderedSlotWidth } from "../src/pipeline/breakpoints.ts";
+import { decodeJxl } from "../src/pipeline/encode.ts";
+import { getPictureData, manifest, socialImage } from "../src/lib/images.mjs";
+import social from "../src/data/social.json" with { type: "json" };
 import rehypeJimpPicture from "../src/plugins/rehype-jimp-picture.mjs";
 
-test("every generated file decodes at the advertised size without upscaling", async () => {
-  const Jimp = createJimp({ formats: [...defaultFormats, jxl, avif, webp] });
-  const checked = new Set();
-  for (const [key, photo] of Object.entries(photos)) {
-    let last = 0;
-    for (const v of photo.variants) {
-      assert.ok(v.width > last && v.width <= photo.width && v.height <= photo.height, key);
-      last = v.width;
-      for (const ext of key === "social" ? ["jpg"] : ["jxl", "avif", "webp"]) {
-        const path = v.path + "." + ext;
-        if (checked.has(path)) continue;
-        const file = await Jimp.fromBuffer(await readFile("public" + path));
-        assert.deepEqual([file.width, file.height], [v.width, v.height], path);
-        assert.equal(file.mime, ext === "jpg" ? "image/jpeg" : "image/" + ext, path);
-        checked.add(path);
+const FORMATS = ["jxl", "avif", "webp"];
+const lastGroup = entry => entry.artDirection[entry.artDirection.length - 1];
+
+test("every generated file exists, has the advertised dimensions and never upscales", async () => {
+  let files = 0;
+  for (const [key, entry] of Object.entries(manifest.images)) {
+    for (const group of entry.artDirection) {
+      const cropped = group.intrinsic;
+      if (group.crop) {
+        assert.deepEqual([group.crop.width, group.crop.height], [cropped.width, cropped.height], key);
+        assert.ok(group.crop.left >= 0 && group.crop.top >= 0, key);
+        assert.ok(group.crop.left + group.crop.width <= entry.intrinsic.width, key);
+        assert.ok(group.crop.top + group.crop.height <= entry.intrinsic.height, key);
+      }
+      assert.deepEqual(group.widths, [...group.widths].sort((a, b) => a - b), key);
+      for (const width of group.widths) {
+        assert.ok(width > 0 && width <= cropped.width, `${key}@${group.from}: ${width} <= ${cropped.width}`);
+        const expectedHeight = Math.max(1, Math.round((width * cropped.height) / cropped.width));
+        for (const format of FORMATS) {
+          const f = group.formats[format];
+          const url = f.srcset.split(", ").find(part => part.startsWith(`${manifest.publicPath}/${key}/`) && part.split(" ")[1] === `${width}w`)?.split(" ")[0];
+          assert.ok(url, `${key}@${group.from} ${format} ${width}w in srcset`);
+          const file = `public${url}`;
+          const bytes = await readFile(file);
+          assert.equal(bytes.length, f.bytes[String(width)], `${url} byte size`);
+          files++;
+          if (format === "jxl") {
+            // JPEG XL codestream signature.
+            assert.deepEqual([...bytes.subarray(0, 2)], [0xff, 0x0a], `${url} codestream`);
+          } else {
+            const meta = await sharp(bytes).metadata();
+            assert.equal(meta.format, format === "avif" ? "heif" : format, url);
+            assert.equal(meta.width, width, url);
+            assert.ok(Math.abs(meta.height - expectedHeight) <= 1, `${url}: height ${meta.height} vs ~${expectedHeight}`);
+          }
+        }
+      }
+      // Decode one JXL per group (the widest) to prove the WASM stream is real.
+      const widest = group.widths[group.widths.length - 1];
+      const jxlUrl = group.formats.jxl.srcset.split(", ").at(-1).split(" ")[0];
+      const decoded = await decodeJxl(await readFile(`public${jxlUrl}`));
+      assert.equal(decoded.width, widest, `${key}@${group.from} JXL width`);
+      const jxlHeight = Math.max(1, Math.round((widest * cropped.height) / cropped.width));
+      assert.ok(Math.abs(decoded.height - jxlHeight) <= 1, `${key}@${group.from} JXL height ${decoded.height} vs ~${jxlHeight}`);
+    }
+  }
+  assert.equal(files, manifest.stats.variants, "every variant in the manifest was checked");
+
+  const socialMeta = await sharp(`public${social.url}`).metadata();
+  assert.deepEqual([socialMeta.width, socialMeta.height, socialMeta.format], [1200, 630, "jpeg"]);
+});
+
+test("art-direction groups carry media conditions, crops and slots derived from the layout", () => {
+  const hero = manifest.images.hero;
+  assert.deepEqual(hero.artDirection.map(g => g.media), [
+    "(max-width: 767px)",
+    "(max-width: 1000px)",
+    null,
+  ]);
+  assert.deepEqual(hero.artDirection.map(g => Number(g.crop?.aspect.toFixed(4))), [1.3333, 1, 1.5]);
+  assert.deepEqual(hero.artDirection.map(g => g.slot), [
+    { fraction: 1 },
+    { fraction: 1 / 2.05, gap: 30 },
+    { fraction: 1 / 2.05, gap: 55 },
+  ]);
+
+  const about = manifest.images.about;
+  assert.deepEqual(about.artDirection.map(g => g.media), ["(max-width: 767px)", null]);
+  assert.deepEqual(about.artDirection.map(g => g.slot), [
+    { fraction: 1, inset: 2 },
+    { fraction: 0.5, gap: 70, inset: 2 },
+  ]);
+  assert.deepEqual(about.artDirection.map(g => Number(g.crop?.aspect.toFixed(4))), [1.3333, 1]);
+
+  const lake = manifest.images.lake;
+  assert.deepEqual(lake.artDirection.map(g => g.media), ["(max-width: 767px)", null]);
+  assert.deepEqual(lake.artDirection.map(g => g.slot), [{ fixedWidth: 83 }, { fixedWidth: 154 }]);
+  assert.deepEqual(lake.artDirection[0].widths, [83, 125, 166]);
+  assert.equal(lake.artDirection[0].sizes, "83px");
+  assert.deepEqual(lake.artDirection[1].widths, [154, 231, 308]);
+  assert.equal(lake.artDirection[1].sizes, "154px");
+  assert.deepEqual(lake.artDirection.map(g => [g.crop.width, g.crop.height]), [[933, 933], [1187, 933]]);
+
+  const tree = manifest.images.tree;
+  assert.ok(tree.artDirection.every(g => g.crop?.aspect === 1));
+  assert.ok(tree.artDirection.every(g => g.intrinsic.width === g.intrinsic.height));
+  assert.deepEqual(tree.artDirection.map(g => g.media), [
+    "(max-width: 767px)",
+    "(max-width: 1024px)",
+    "(max-width: 1279px)",
+    null,
+  ]);
+
+  // Top-level mirrors the default group.
+  for (const entry of Object.values(manifest.images)) {
+    const group = lastGroup(entry);
+    assert.equal(entry.sizes, group.sizes);
+    assert.deepEqual(entry.formats, group.formats);
+    assert.equal(entry.intrinsic.width, entry.intrinsic.width);
+  }
+});
+
+test("sizes in the manifest describe the real rendered width at every viewport in each group range", () => {
+  const normalized = normalizeLayout(layout);
+  for (const [key, entry] of Object.entries(manifest.images)) {
+    for (const group of entry.artDirection) {
+      const from = Math.max(group.from, layout.minViewport);
+      const to = group.to === null ? layout.maxViewport : Math.min(group.to - 1, layout.maxViewport);
+      const probes = new Set();
+      for (let v = Math.ceil(from); v <= Math.floor(to); v++) probes.add(v);
+      for (const bp of group.plan.breakpoints) {
+        for (const delta of [-0.001, 0, 0.001]) {
+          const v = bp.viewport + delta;
+          if (v >= from && v <= to) probes.add(v);
+        }
+      }
+      for (const v of probes) {
+        const expected = renderedSlotWidth(normalized, group.slot, group.intrinsic.aspectRatio, v);
+        const reported = evaluateSizes(group.sizes, v);
+        assert.ok(
+          reported >= expected - 0.001 && reported <= expected + 0.02,
+          `${key}@${group.from} at ${v}px: sizes ${reported}, layout ${expected}`,
+        );
       }
     }
   }
 });
 
-test("page sources prefer JXL then AVIF, with a responsive WebP fallback", () => {
+test("page sources prefer JXL then AVIF then WebP, grouped by art direction, with a responsive fallback", () => {
   const { sources, img } = getPictureData("lake", { sizes: "162px" });
-  assert.deepEqual(sources.map(s => s.type), ["image/jxl", "image/avif"]);
+  assert.deepEqual(sources.map(s => s.type), [
+    "image/jxl", "image/avif", "image/webp",
+    "image/jxl", "image/avif", "image/webp",
+  ]);
+  assert.deepEqual(sources.map(s => s.media ?? null), [
+    "(max-width: 767px)", "(max-width: 767px)", "(max-width: 767px)",
+    null, null, null,
+  ]);
   assert.ok([...sources, img].every(s => s.sizes === "162px"));
-  assert.match(img.srcset, /-480x360\.webp 480w$/);
+  assert.match(img.srcset, /-308-[0-9a-f]{8}\.webp 308w$/);
   assert.match(img.src, /\.webp$/);
-  assert.match(socialImage, /-1200x630\.jpg$/);
+  assert.equal(img.width, 1187);
+  assert.equal(img.height, 933);
+  assert.match(socialImage(), /^\/images\/social\/social-1200x630-[0-9a-f]{8}\.jpg$/);
+  assert.equal(socialImage(), social.url);
   assert.throws(() => getPictureData("social"), /Register photo/);
   assert.throws(() => getPictureData("unknown"), /Register photo/);
 });
 
 test("only lazy images use auto sizes and explicit hints win", () => {
-  assert.match(getPictureData("tree").img.sizes, /^auto, /);
-  assert.equal(getPictureData("hero", { loading: "eager", sizes: "auto, 631px" }).img.sizes, "631px");
-  assert.equal(getPictureData("about", { sizes: "751px" }).img.sizes, "751px");
+  const tree = getPictureData("tree");
+  const fallback = lastGroup(manifest.images.tree);
+  assert.equal(tree.img.sizes, `auto, ${fallback.sizes}`);
+  assert.ok(tree.sources.every((source, index) => {
+    const group = manifest.images.tree.artDirection[Math.floor(index / 3)];
+    return source.sizes === `auto, ${group.sizes}`;
+  }));
+
+  const heroEager = getPictureData("hero", { loading: "eager", sizes: "auto, 631px" });
+  assert.equal(heroEager.img.sizes, "631px");
+  assert.ok(heroEager.sources.every(source => source.sizes === "631px"));
+  assert.equal(getPictureData("hero", { sizes: "auto, 631px" }).img.sizes, "auto, 631px");
+
+  const aboutHint = getPictureData("about", { sizes: "751px" });
+  assert.equal(aboutHint.img.sizes, "751px");
+  assert.ok(aboutHint.sources.every(source => source.sizes === "751px"));
+
+  const hero = getPictureData("hero", { loading: "eager" });
+  assert.equal(hero.img.sizes, lastGroup(manifest.images.hero).sizes);
+  assert.ok(!hero.sources.some(source => source.sizes.startsWith("auto")));
 });
 
-test("Markdown keeps captions, code, alt text and priority", async () => {
+test("config auto-discovers blog images without aliasing files twice", () => {
+  const config = loadImagesConfig();
+  assert.equal(config.images.length, Object.keys(manifest.images).length);
+  assert.equal(new Set(config.images.map(image => image.id)).size, config.images.length);
+  // Only hero/lake and about/forest intentionally share source files.
+  assert.equal(new Set(config.images.map(image => image.file)).size, config.images.length - 2);
+  for (const key of [
+    "contestant", "family", "snow-road", "trumpet", "tree", "windmill", "france", "mountains",
+    "filip-kvasnak-unbGP5xADuk-unsplash", "ed-parker-KdPgVR5hu3w-unsplash",
+    "julia-taubitz-kgWhDLw5fi4-unsplash", "Game_Title__b", "Game_Title_copy", "The_Title",
+  ]) {
+    assert.ok(manifest.images[key], key);
+  }
+});
+
+test("Markdown keeps captions, code, alt text, priority and art-direction sources", async () => {
   const processor = await createMarkdownProcessor({ syntaxHighlight: false, rehypePlugins: [rehypeJimpPicture] });
   const { code } = await processor.render([
     '![A lake](jimp:lake "Day one")',
@@ -59,8 +208,13 @@ test("Markdown keeps captions, code, alt text and priority", async () => {
   assert.match(code, /title="Day one"/);
   assert.match(code, /alt="A lake"/);
   assert.match(code, /fetchpriority="high"/i);
+  assert.match(code, /<source media="\(max-width: 767px\)" type="image\/jxl"/);
   assert.match(code, /<figcaption>View<\/figcaption>/);
   assert.match(code, /<code>.*jimp-picture/);
+  // lake has 2 art-direction groups × 3 formats = 6 sources; tree has 4 × 3 = 12.
+  assert.equal(code.match(/<source /g)?.length, 18);
+  assert.equal(code.match(/<source media="\(max-width: 767px\)"/g)?.length, 6);
+  assert.match(code, /<img [^>]*sizes="auto, 154px"/);
 });
 
 test("MDX rejects missing alt text, expressions and invalid priority", () => {

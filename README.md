@@ -19,14 +19,16 @@ Add an MDX file in `src/content/post/<slug>/index.mdx`, following an existing po
 
 ## Images
 
-Jimp generates responsive files locally before `pnpm dev`, `pnpm start`, `pnpm test` and `pnpm build`. Use Node 24 and the pnpm version in package.json. The first run processes the full photo collection. Later runs reuse unchanged files. No Cloudinary credentials or uploads are needed.
+The ladder pipeline generates responsive files locally before `pnpm dev`, `pnpm start`, `pnpm test` and `pnpm build`. Use Node 24 and the pnpm version in package.json. The first run processes the full photo collection. Later runs reuse unchanged files from a content-addressed cache. No Cloudinary credentials or uploads are needed.
 
-Every page photo uses a JPEG XL source via `@jimp/wasm-jxl`, then AVIF and a responsive WebP fallback. The browser chooses a file using the display size and pixel density. Social cards use a separate 1200 × 630 JPEG. The favicon and inline icons stay in SVG.
+Every page photo is emitted as JPEG XL (`@jsquash/jxl` WASM) → AVIF → WebP (sharp), in that preference order. Widths come from each image's real dimensions and the layout slot it fills, so nothing is upscaled and `sizes` matches the rendered width. Images with art direction get one `<picture>` group per breakpoint range with its own crop, media condition, widths and `sizes`. Generated variants live under `public/images/<key>/`, named `<key>-<width>-<hash>.<ext>`, and are ignored by git.
+
+Social cards are generated separately as a 1200 × 630 JPEG (`scripts/social.mjs`) and referenced from `src/config/site.js`. The favicon and inline icons stay in SVG.
 
 ### Add a photo
 
 1. Save your original as `src/images/blog/river.jpg`.
-2. Wait for Jimp to report “files ready” in the dev terminal. Use the filename without its extension, matching capitalization.
+2. Wait for the dev terminal to rebuild the images. Use the filename without its extension, matching capitalization.
 
    ```html
    <jimp-picture src="river" alt="A bend in the Ohio River"></jimp-picture>
@@ -34,17 +36,17 @@ Every page photo uses a JPEG XL source via `@jimp/wasm-jxl`, then AVIF and a res
 
    Markdown also works with `![A bend in the Ohio River](jimp:river)`. For a cover, set `coverImage: "river"` and supply `coverAlt`.
 
-3. Commit the original and the post. Generated files are ignored. All supported photos in this folder produce public renditions, even when unused.
+3. Commit the original and the post. Generated files are ignored. All supported photos in `src/images/blog/` are discovered automatically and produce renditions, even when unused.
 
-Use unique filenames directly in the folder (JPEG, PNG, WebP, AVIF or JXL). Existing aliases still work. For a custom thumbnail, add `"river-card": { file: "src/images/blog/river.jpg", ...card },` in `scripts/photos.mjs` and restart development.
+Use unique filenames directly in the folder (JPEG, PNG, WebP, AVIF or JXL). Existing aliases (`contestant`, `tree`, `windmill`, `france`, `mountains`, …) and layout slots are configured in `images.config.mjs`, which also holds the site layout used to derive breakpoints. Raise an image's `from` layers, `aspect`, `focus`, or per-layer `slot`/`widths` there for custom crops. The client-facing component is `src/components/Picture.astro`; it accepts a photo key as `src`, plus `alt` and optional `sizes`, `loading` and `fetchpriority`.
 
-The article preset keeps the source proportions and limits width to 1920 px. Add `aspect: [1, 1]` after `...article` for a centered square. The card preset creates centered 4:3 thumbnails up to 480 px wide. Jimp caps all widths at the available source pixels. The Astro component `JimpImage.astro` accepts a photo key as `src`, plus alt text and an optional `sizes` hint.
+During `pnpm dev`, the Astro integration watches the image folders and extra `watchDirs`; new or changed originals trigger a rebuild, manifest refresh and full page reload. `pnpm images` rebuilds once without the dev server, and `pnpm images:force` re-encodes everything.
 
 ### Check images locally
 
 Run `pnpm dev` and open [Responsive image checks](http://127.0.0.1:4327/image-check). Pick a page and screen width. Scroll inside the preview to load lazy images. The table shows the selected format, file dimensions and display size. A fresh private window helps when a browser reuses a larger cached file. The checker appears only during development.
 
-Run `pnpm images` to refresh the files alone. Run `pnpm test` to decode every output and check the markup. Run `pnpm build` to check the Astro project, build the site and verify the pictures in the generated HTML.
+Run `pnpm test` to decode every output and check the markup, art-direction groups and manifest. Run `pnpm build` to check the Astro project, build the site and verify the pictures in the generated HTML (`scripts/check-images.mjs`).
 
 ## Search
 
@@ -56,7 +58,7 @@ OramaJS (`@orama/orama`) powers title, description, tag, and full-text search wi
 - `/design`: design documentation and all palette references.
 - Header: original theme picker and dark/light controls, unchanged; branding/navigation and search action adapted.
 - Article layouts, reading progress, table of contents, pagination, RSS, sitemap, and back-to-top control retained.
-- Home and About reuse the button, badge, separator, section-heading, browser frame, and accordion components. Their photos and blog thumbnails use the shared `JimpImage` component.
+- Home and About reuse the button, badge, separator, section-heading, browser frame, and accordion components. Their photos and blog thumbnails use the shared `Picture` component.
 
 ## Site settings
 

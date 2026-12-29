@@ -38,6 +38,7 @@ Thumbs.db
 *.temp
 .cache/
 
-# Local Jimp output
-/public/jimp/
-/src/data/jimp-generated.json
+# Local generated images (ladder pipeline)
+/public/images/
+/src/data/images.json
+/src/data/social.json

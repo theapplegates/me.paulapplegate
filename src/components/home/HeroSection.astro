@@ -1,7 +1,7 @@
 ---
 import Button from "@/components/ui/Button.astro";
 import Badge from "@/components/ui/Badge.astro";
-import JimpImage from "@/components/JimpImage.astro";
+import Picture from "@/components/Picture.astro";
 import { ArrowUpRight, ArrowDown } from "@lucide/astro";
 ---
 <section class="site-container journal-hero">
@@ -14,10 +14,8 @@ import { ArrowUpRight, ArrowDown } from "@lucide/astro";
   </div>
   <figure class="journal-hero-figure">
     <div class="journal-photo-wrap">
-      <!-- Allow for the width cropped away when this photo covers the fixed-height frame. -->
-      <JimpImage
+      <Picture
         src="hero"
-        sizes="(max-width: 767px) max(450px, calc(100vw - 2rem)), (max-width: 1000px) 586px, 631px"
         alt="An alpine lake reflecting mountains and a quiet lakeside cabin"
         loading="eager"
         fetchpriority="high"

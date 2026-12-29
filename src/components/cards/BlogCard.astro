@@ -1,20 +1,17 @@
 ---
-import JimpImage from "@/components/JimpImage.astro";
+import Picture from "@/components/Picture.astro";
 import { ArrowUpRight } from "@lucide/astro";
 const { content, number } = Astro.props;
 const { title, description, publishDate, tags = [], coverImage, coverAlt, read, link, slug, id } = content;
-// A 4:3 photo must cover the full height of the 83×83 and 154×121 frames.
-const imageSizes = "(max-width: 767px) 111px, 162px";
 const postLink = link || `/blog/${slug || id}`;
 const date = new Date(publishDate);
 ---
 <article class="journal-post-row">
   <a href={postLink} class="journal-post-image" tabindex="-1" aria-hidden="true">
     {coverImage ? (
-      <JimpImage
+      <Picture
         src={coverImage}
         alt={coverAlt || ""}
-        sizes={imageSizes}
       />
     ) : <span aria-hidden="true">✦</span>}
   </a>
