@@ -19,34 +19,49 @@ Add an MDX file in `src/content/post/<slug>/index.mdx`, following an existing po
 
 ## Images
 
-The ladder pipeline generates responsive files locally before `pnpm dev`, `pnpm start`, `pnpm test` and `pnpm build`. Use Node 24 and the pnpm version in package.json. The first run processes the full photo collection. Later runs reuse unchanged files from a content-addressed cache. No Cloudinary credentials or uploads are needed.
-
-Every page photo is emitted as JPEG XL (`@jsquash/jxl` WASM) → AVIF → WebP (sharp), in that preference order. Widths come from each image's real dimensions and the layout slot it fills, so nothing is upscaled and `sizes` matches the rendered width. Images with art direction get one `<picture>` group per breakpoint range with its own crop, media condition, widths and `sizes`. Generated variants live under `public/images/<key>/`, named `<key>-<width>-<hash>.<ext>`, and are ignored by git.
-
-Social cards are generated separately as a 1200 × 630 JPEG (`scripts/social.mjs`) and referenced from `src/config/site.js`. The favicon and inline icons stay in SVG.
+Ladder generates static photos before development, tests and production builds. The browser tries **JPEG XL → AVIF → WebP** for the matching crop. The browser can reuse a cached file. Format priority does not guarantee the fewest bytes. The pipeline needs no Cloudinary account.
 
 ### Add a photo
 
-1. Save your original as `src/images/blog/river.jpg`.
-2. Wait for the dev terminal to rebuild the images. Use the filename without its extension, matching capitalization.
+1. Put the photo in `src/images/blog/`, for example `river.jpg`. Use a unique name with letters, numbers, underscores or hyphens.
+2. Reference its name without the extension in a post. Match capitalization.
+
+   ```md
+   ![A bend in the Ohio River](jimp:river)
+   ```
+
+   Or use the existing tag if you need loading controls.
 
    ```html
    <jimp-picture src="river" alt="A bend in the Ohio River"></jimp-picture>
    ```
 
-   Markdown also works with `![A bend in the Ohio River](jimp:river)`. For a cover, set `coverImage: "river"` and supply `coverAlt`.
+   For a card, use `coverImage: "river"` and supply `coverAlt`. The older `jimp:` syntax still works. Ladder handles the encoding.
+3. Save the post and wait for the dev terminal to report a rebuild. Commit the original photo and post. Leave generated files out of Git.
 
-3. Commit the original and the post. Generated files are ignored. All supported photos in `src/images/blog/` are discovered automatically and produce renditions, even when unused.
+JPEG, PNG, WebP, AVIF and static JXL originals are supported. The WebAssembly decoder converts JXL to 8-bit RGBA for processing. Use an SDR still for consistent results. The build scans literal image keys in Markdown, MDX and Astro files under `src/`. Loose photos with no references are skipped. Register dynamic keys, aliases and custom crops explicitly in `images.config.mjs`. Explicit entries are always built.
 
-Use unique filenames directly in the folder (JPEG, PNG, WebP, AVIF or JXL). Existing aliases (`contestant`, `tree`, `windmill`, `france`, `mountains`, …) and layout slots are configured in `images.config.mjs`, which also holds the site layout used to derive breakpoints. Raise an image's `from` layers, `aspect`, `focus`, or per-layer `slot`/`widths` there for custom crops. The client-facing component is `src/components/Picture.astro`; it accepts a photo key as `src`, plus `alt` and optional `sizes`, `loading` and `fetchpriority`.
+### Sizing and compression
 
-During `pnpm dev`, the Astro integration watches the image folders and extra `watchDirs`; new or changed originals trigger a rebuild, manifest refresh and full page reload. `pnpm images` rebuilds once without the dev server, and `pnpm images:force` re-encodes everything.
+- Each crop uses its source dimensions, layout and target pixel densities. The encoder never enlarges a source. A browser may still scale a small original.
+- Keep `coverHeight` in sync with the fixed heights in `src/styles/journal.css`. The homepage and About page include the pixels clipped by CSS when choosing a file.
+- For derived widths at least 30% apart, a difference of 24 KiB or more in any format prompts one intermediate width. The build can reuse a close match from another viewport range with the same crop. Adjust `byteStep` in `images.config.mjs` or omit it to disable this extra step. Explicit widths and fixed thumbnails skip it.
+- JXL uses quality 82 and effort 5. AVIF uses 60 and 5. WebP uses 82 and 5. These quality scales differ between codecs.
+- The social card is a separate 1200 × 630 JPEG. The favicon and inline icons stay in SVG.
+
+### Watch and cache
+
+During `pnpm dev`, Ladder checks file metadata and image references about every 750 ms, waits for a stable save, then updates the manifest and requests a reload. If a source is damaged, correct it and save again. Restart the dev server after editing the configuration itself.
+
+Run `pnpm images` for a one-time rebuild. Unchanged files should show `0 encoded`. A changed photo gets new filenames. A changed encoder setting invalidates only its format. Missing or truncated variants are rebuilt when the previous manifest lists their expected size. Use `pnpm images:force` to regenerate everything.
+
+Netlify saves `public/images`, `src/data/images.json` and `src/data/social.json` after a successful build. Check the first image summary on the next build for cache hits. The first build after enabling or clearing this cache may encode all images. Only generated, hash-named URLs belong under `/images/` because browser caching there lasts a year.
 
 ### Check images locally
 
-Run `pnpm dev` and open [Responsive image checks](http://127.0.0.1:4327/image-check). Pick a page and screen width. Scroll inside the preview to load lazy images. The table shows the selected format, file dimensions and display size. A fresh private window helps when a browser reuses a larger cached file. The checker appears only during development.
+Run `pnpm dev` and open [Responsive image checks](http://127.0.0.1:4327/image-check). Choose a page and screen width. Scroll inside the preview to load lazy images. The table distinguishes the selected file's pixel dimensions from its display size. Use a private window to avoid reuse of a larger cached image. The checker is available only during development.
 
-Run `pnpm test` to decode every output and check the markup, art-direction groups and manifest. Run `pnpm build` to check the Astro project, build the site and verify the pictures in the generated HTML (`scripts/check-images.mjs`).
+Run `pnpm test` for the pipeline tests, then `pnpm build` to validate the site and check all generated picture markup against the manifest.
 
 ## Search
 

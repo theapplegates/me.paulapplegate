@@ -11,6 +11,7 @@
  * encoded bytes. Aspect ratio is preserved; heights come from the source.
  */
 
+import { readFile } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import sharp from 'sharp';
@@ -50,12 +51,25 @@ export async function ensureEncodersReady(): Promise<void> {
   }
 }
 
+/** Decode static JXL originals once per source, even on stock sharp builds.
+ * A lossless RGBA PNG keeps the existing sharp rotation/crop path identical. */
+export async function prepareSource(source: ImageSource): Promise<Buffer> {
+  const data = typeof source === 'string' ? await readFile(source) : source;
+  const jxl = (data[0] === 0xff && data[1] === 0x0a) ||
+    data.subarray(0, 12).equals(Buffer.from('0000000c4a584c200d0a870a', 'hex'));
+  if (!jxl) return data;
+  const decoded = await decodeJxl(data);
+  return sharp(Buffer.from(decoded.data), {
+    raw: { width: decoded.width, height: decoded.height, channels: 4 },
+  }).png({ compressionLevel: 1 }).toBuffer();
+}
+
 /**
  * Read the intrinsic dimensions from the image itself. EXIF orientation is
  * applied, so a rotated camera JPEG reports the size it is displayed at.
  */
 export async function probeImage(source: ImageSource): Promise<IntrinsicSize> {
-  const meta = await sharp(source).metadata();
+  const meta = await sharp(await prepareSource(source)).metadata();
   if (!meta.width || !meta.height) {
     throw new Error('Could not read intrinsic dimensions from image');
   }
@@ -121,6 +135,7 @@ export async function encodeVariant(
 ): Promise<EncodedVariant> {
   if (!Number.isInteger(width) || width <= 0) throw new Error(`Invalid target width: ${width}`);
 
+  source = await prepareSource(source);
   if (format === 'jxl') return encodeJxl(source, width, settings.jxl, crop);
 
   if (format === 'avif') {

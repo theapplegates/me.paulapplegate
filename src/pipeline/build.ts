@@ -21,6 +21,7 @@ import {
   encodeVariant,
   ensureEncodersReady,
   probeImage,
+  prepareSource,
   validateEncodingSettings,
 } from './encode.ts';
 import {
@@ -124,6 +125,9 @@ function validateConfig(config: SiteConfig): void {
   }
   if (!Array.isArray(config.images)) throw new Error('config.images must be an array');
   validateEncodingSettings(config.encoding ?? DEFAULT_ENCODING);
+  if (config.byteStep !== undefined && (!Number.isSafeInteger(config.byteStep) || config.byteStep < 1)) {
+    throw new Error('byteStep must be a positive integer');
+  }
 
   const seen = new Set<string>();
   for (const image of config.images) {
@@ -181,6 +185,22 @@ type BuildTask = {
   key: string;
 };
 
+/** Split only costly jumps. A single pass bounds both work and output count.
+ * Use every format so a cheaper JXL does not hide a large WebP jump. */
+export function extraWidths(
+  widths: number[], step: number, bytes: (format: Format, width: number) => number,
+): number[] {
+  const result: number[] = [];
+  for (let i = 1; i < widths.length; i++) {
+    const lo = widths[i - 1], hi = widths[i];
+    if (hi - lo < 2 || hi / lo < 1.30) continue;
+    if (FORMATS.some(format => bytes(format, hi) - bytes(format, lo) >= step)) {
+      result.push(Math.round(Math.sqrt(lo * hi)));
+    }
+  }
+  return result;
+}
+
 export async function buildSite(options: BuildSiteOptions): Promise<BuildSiteResult> {
   const started = Date.now();
   const { root, config } = options;
@@ -204,6 +224,20 @@ export async function buildSite(options: BuildSiteOptions): Promise<BuildSiteRes
     previous = undefined;
   }
 
+  // A partially restored file can have the right hash in its name. Check
+  // the byte count from the last successful build before reusing it.
+  const expectedBytes = new Map<string, number>();
+  for (const image of Object.values(previous?.images ?? {})) {
+    for (const layer of image.artDirection ?? []) {
+      for (const format of FORMATS) {
+        const info = layer.formats[format];
+        for (const candidate of info.srcset.split(', ')) {
+          const [url, descriptor] = candidate.split(' ');
+          expectedBytes.set(url, info.bytes[descriptor.slice(0, -1)]);
+        }
+      }
+    }
+  }
   await ensureEncodersReady();
 
   const images: Record<string, ImageEntry> = {};
@@ -223,8 +257,9 @@ export async function buildSite(options: BuildSiteOptions): Promise<BuildSiteRes
       throw new Error(`Image "${definition.id}": source file not found at ${relativeSource}`);
     }
 
-    const intrinsic = await probeImage(sourceBytes);
     const contentHash = sha256(sourceBytes);
+    sourceBytes = await prepareSource(sourceBytes);
+    const intrinsic = await probeImage(sourceBytes);
     const layers = normalizeArtDirection(definition.artDirection);
     const multiLayer = layers.length > 1;
 
@@ -252,39 +287,69 @@ export async function buildSite(options: BuildSiteOptions): Promise<BuildSiteRes
       });
       const key = cropKey(crop);
       built.push({ layerIndex, crop, cropKey: key, intrinsic: groupIntrinsic, slot, plan });
+    }
 
-      // Sharp encodes are dispatched first so they overlap with the synchronous WASM JXL encoder.
+    // A desktop layout can demand 904px where the adjacent layout needs 906.
+    // Share the larger file only for identical crops, never change manual widths.
+    for (const layer of built) {
+      if (layer.plan.derivedFrom === 'explicit') continue;
+      const peers = built.filter(p => p.cropKey === layer.cropKey).flatMap(p => p.plan.widths);
+      layer.plan.widths = [...new Set(layer.plan.widths.map(w =>
+        Math.max(w, ...peers.filter(other => other > w && other <= w * 1.01)),
+      ))];
+    }
+
+    const imageDir = path.join(outDir, definition.id);
+    function addTasks(layer: LayerBuild, widths: number[]) {
+      const { layerIndex, crop, cropKey: key } = layer;
       for (const format of ['avif', 'webp', 'jxl'] as const) {
-        for (const width of plan.widths) {
+        for (const width of widths) {
           const signature = variantSignature(contentHash, format, width, encoding, key);
           const fileName = variantFileName(definition.id, width, format, signature);
-          const file = path.join(outDir, definition.id, fileName);
+          const file = path.join(imageDir, fileName);
           const url = joinUrl(publicPath, definition.id, fileName);
           tasks.push({ layerIndex, format, width, file, url, crop, key });
         }
       }
     }
-
-    const encodedBytes = new Map<string, number>();
-    const byteKey = (layerIndex: number, format: Format, width: number) => `${layerIndex}:${format}:${width}`;
-    const imageDir = path.join(outDir, definition.id);
-
-    await pool(tasks, concurrency, async (task) => {
-      currentFiles.add(task.file);
-      if (!force && (await exists(task.file))) {
-        cached++;
-        const size = (await stat(task.file)).size;
-        encodedBytes.set(byteKey(task.layerIndex, task.format, task.width), size);
-        fileSizes.set(task.file, { format: task.format, bytes: size });
-        return;
-      }
-      const variant = await encodeVariant(sourceBytes, task.format, task.width, encoding, task.crop);
+    async function renderPending() {
+      const pending = new Map(tasks.filter(t => !fileSizes.has(t.file)).map(t => [t.file, t]));
+      if (!pending.size) return;
       await mkdir(imageDir, { recursive: true });
-      await writeFileAtomic(task.file, variant.data);
-      encoded++;
-      encodedBytes.set(byteKey(task.layerIndex, task.format, task.width), variant.data.byteLength);
-      fileSizes.set(task.file, { format: task.format, bytes: variant.data.byteLength });
-    });
+      await pool([...pending.values()], concurrency, async task => {
+        currentFiles.add(task.file);
+        const size = force ? 0 : (await stat(task.file).catch(() => null))?.size;
+        if (size && size === (expectedBytes.get(task.url) ?? size)) {
+          cached++;
+          fileSizes.set(task.file, { format: task.format, bytes: size });
+          return;
+        }
+        const variant = await encodeVariant(sourceBytes, task.format, task.width, encoding, task.crop);
+        await writeFileAtomic(task.file, variant.data);
+        encoded++;
+        fileSizes.set(task.file, { format: task.format, bytes: variant.data.byteLength });
+      });
+    }
+    for (const layer of built) addTasks(layer, layer.plan.widths);
+    await renderPending();
+    if (config.byteStep) {
+      for (const layer of built) {
+        if (layer.plan.derivedFrom === 'explicit' || layer.slot.fixedWidth) continue;
+        const extra = extraWidths(layer.plan.widths, config.byteStep, (format, width) => {
+          const task = tasks.find(t => t.layerIndex === layer.layerIndex && t.width === width && t.format === format)!;
+          return fileSizes.get(task.file)!.bytes;
+        });
+        // Reuse a close intermediate rendition already made for another range.
+        const shared = tasks.filter(t => t.key === layer.cropKey && t.format === 'jxl').map(t => t.width);
+        for (const [i, w] of extra.entries()) {
+          const match = shared.find(value => Math.abs(value - w) <= w * 0.04);
+          if (match) extra[i] = match;
+        }
+        layer.plan.widths = layer.plan.widths.concat(extra).sort((a, b) => a - b);
+        addTasks(layer, extra);
+      }
+      await renderPending();
+    }
 
     const groups: PictureGroup[] = [];
     for (const layer of built) {
@@ -296,7 +361,7 @@ export async function buildSite(options: BuildSiteOptions): Promise<BuildSiteRes
         for (const task of tasks
           .filter((t) => t.layerIndex === layerIndex && t.format === format)
           .sort((x, y) => x.width - y.width)) {
-          bytes[String(task.width)] = encodedBytes.get(byteKey(layerIndex, format, task.width))!;
+          bytes[String(task.width)] = fileSizes.get(task.file)!.bytes;
           parts.push(`${task.url} ${task.width}w`);
         }
         const fallbackWidth = pickFallbackWidth(plan.widths, plan.slotCap);
@@ -383,6 +448,18 @@ export async function buildSite(options: BuildSiteOptions): Promise<BuildSiteRes
     },
   };
 
+  const manifestJson = JSON.stringify(manifest, null, 2) + '\n';
+  let previousJson: string | undefined;
+  try {
+    previousJson = await readFile(manifestPath, 'utf8');
+  } catch {
+    previousJson = undefined;
+  }
+  if (previousJson !== manifestJson) {
+    await mkdir(path.dirname(manifestPath), { recursive: true });
+    await writeFileAtomic(manifestPath, manifestJson);
+  }
+
   // Clean up variants that belonged to the previous manifest but are gone now.
   if (previous?.images) {
     const previousPublic = previous.publicPath ?? publicPath;
@@ -421,18 +498,6 @@ export async function buildSite(options: BuildSiteOptions): Promise<BuildSiteRes
     } catch {
       /* outDir may not exist yet */
     }
-  }
-
-  const manifestJson = JSON.stringify(manifest, null, 2) + '\n';
-  let previousJson: string | undefined;
-  try {
-    previousJson = await readFile(manifestPath, 'utf8');
-  } catch {
-    previousJson = undefined;
-  }
-  if (previousJson !== manifestJson) {
-    await mkdir(path.dirname(manifestPath), { recursive: true });
-    await writeFileAtomic(manifestPath, manifestJson);
   }
 
   return {
@@ -491,7 +556,8 @@ export async function encodeToFiles(options: EncodeFilesOptions): Promise<Encode
   await ensureEncodersReady();
 
   const source = path.resolve(options.source);
-  const sourceBytes = await readFile(source);
+  const original = await readFile(source);
+  const sourceBytes = await prepareSource(original);
   const intrinsic = await probeImage(sourceBytes);
   const id = (options.id ?? path.basename(options.source, path.extname(options.source))).replace(
     /[^a-z0-9-_]+/gi,
@@ -503,7 +569,7 @@ export async function encodeToFiles(options: EncodeFilesOptions): Promise<Encode
 
   const outDir = path.resolve(options.outDir);
   const publicPath = options.publicPath?.replace(/\/+$/, '');
-  const contentHash = sha256(sourceBytes);
+  const contentHash = sha256(original);
 
   type Task = { format: Format; width: number; file: string };
   const tasks: Task[] = [];

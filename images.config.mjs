@@ -6,7 +6,7 @@
  * give a viewport range its own crop and slot; each layer becomes its own
  * media-scoped `<source>` group with a truthful `sizes`.
  */
-import { readdirSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import { parse } from "node:path";
 import { defineSite } from "./src/pipeline/types.ts";
 
@@ -32,7 +32,7 @@ export const layout = {
 };
 
 export const encoding = {
-  jxl: { quality: 84, effort: 4 },
+  jxl: { quality: 82, effort: 5 },
   avif: { quality: 60, effort: 5 },
   webp: { quality: 82, effort: 5 },
 };
@@ -61,17 +61,49 @@ function articleArtDirection(aspect) {
 const card = (id, file) => ({ id, file, artDirection: CARD_ART_DIRECTION });
 const article = (id, file) => ({ id, file, artDirection: articleArtDirection() });
 
+// Keep explicitly registered keys (including dynamic uses). For loose blog
+// files, look for literal keys rather than encoding an entire photo archive.
+export function referencedKeys(text) {
+  const keys = new Set();
+  const patterns = [
+    /jimp:([a-zA-Z0-9_-]+)/g,
+    /<(?:jimp-picture|Picture)\b[^>]*?\bsrc\s*=\s*\{?\s*["']?([a-zA-Z0-9_-]+)/g,
+    /^\s*coverImage\s*:\s*["']?([a-zA-Z0-9_-]+)/gm,
+  ];
+  for (const pattern of patterns) {
+    for (const match of text.matchAll(pattern)) keys.add(match[1]);
+  }
+  return keys;
+}
+
+// Reuse scans of unchanged documents during development.
+const references = new Map();
+function usedKeys() {
+  const keys = new Set();
+  for (const file of readdirSync("src", { recursive: true })) {
+    if (!/\.(?:mdx?|astro)$/i.test(file)) continue;
+    const path = "src/" + file;
+    const { mtimeMs, ctimeMs, size } = statSync(path);
+    const stamp = [mtimeMs, ctimeMs, size].join("/");
+    if (references.get(path)?.stamp !== stamp) {
+      references.set(path, { stamp, keys: referencedKeys(readFileSync(path, "utf8")) });
+    }
+    for (const key of references.get(path).keys) keys.add(key);
+  }
+  return keys;
+}
+
 export function loadImagesConfig() {
   const images = [
     // Hero: single column on phones, then the 1fr side of a 1.05fr / 1fr grid
-    // with a 30px gap (640–1000px) or 55px gap (1001px+).
+    // with a 30px gap (768–1000px) or 55px gap (1001px+).
     {
       id: "hero",
       file: "public/assets/journal/lake.jpg",
       artDirection: [
-        { from: 0, aspect: 4 / 3, slot: { fraction: 1 } },
-        { from: 768, aspect: 1, slot: { fraction: 1 / 2.05, gap: 30 } },
-        { from: 1001, aspect: 3 / 2, slot: { fraction: 1 / 2.05, gap: 55 } },
+        { from: 0, aspect: 4 / 3, slot: { fraction: 1, coverHeight: 300 } },
+        { from: 768, aspect: 1, slot: { fraction: 1 / 2.05, gap: 30, coverHeight: 390 } },
+        { from: 1001, aspect: 3 / 2, slot: { fraction: 1 / 2.05, gap: 55, coverHeight: 420 } },
       ],
     },
     // About photo: full width (inside a 1px-bordered frame) on phones, then
@@ -80,8 +112,8 @@ export function loadImagesConfig() {
       id: "about",
       file: "public/assets/journal/forest.jpg",
       artDirection: [
-        { from: 0, aspect: 4 / 3, slot: { fraction: 1, inset: 2 } },
-        { from: 768, aspect: 1, slot: { fraction: 0.5, gap: 70, inset: 2 } },
+        { from: 0, aspect: 4 / 3, slot: { fraction: 1, inset: 2, coverHeight: 310 } },
+        { from: 768, aspect: 1, slot: { fraction: 0.5, gap: 70, inset: 2, coverHeight: 500 } },
       ],
     },
 
@@ -106,6 +138,7 @@ export function loadImagesConfig() {
   ];
 
   // Explicit keys preserve aliases and custom crops. Other keys come from filenames.
+  const used = usedKeys();
   for (const entry of readdirSync("src/images/blog", { withFileTypes: true })) {
     if (!entry.isFile() || entry.name.startsWith(".") || !blogImage.test(entry.name)) continue;
     const key = parse(entry.name).name;
@@ -118,10 +151,11 @@ export function loadImagesConfig() {
     // Files already exposed through an explicit alias key are not duplicated
     // under their filename.
     if (images.some(image => image.file === file)) continue;
-    images.push(article(key, file));
+    if (used.has(key)) images.push(article(key, file));
   }
 
   return defineSite({
+    byteStep: 24 * 1024,
     layout,
     encoding,
     sourceDir: ".",

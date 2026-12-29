@@ -29,7 +29,7 @@ const posts = (await getCollection("post")).sort((a, b) => b.data.publishDate.va
             <option value="390">Phone · 390 px</option>
             <option value="820">Tablet · 820 px</option>
             <option value="1280">Desktop · 1280 px</option>
-            {[320, 430, 767, 768, 1000, 1024, 1025, 1440, 1920].map(w => <option value={w}>{w} px</option>)}
+            {[320, 430, 440, 767, 768, 1000, 1001, 1024, 1025, 1279, 1440, 1920].map(w => <option value={w}>{w} px</option>)}
           </select>
         </label>
         <button type="submit">Reload preview</button>
@@ -54,6 +54,9 @@ const posts = (await getCollection("post")).sort((a, b) => b.data.publishDate.va
   const status = document.querySelector("#status")!;
   const body = document.querySelector("tbody")!;
 
+  // A responsive img reports density-corrected natural dimensions. Load the
+  // already selected URL alone to measure the actual file dimensions.
+  const dimensions = new Map<string, HTMLImageElement>();
   function report() {
     const doc = frame.contentDocument;
     if (!doc) return;
@@ -72,8 +75,15 @@ const posts = (await getCollection("post")).sort((a, b) => b.data.publishDate.va
         link.target = "_blank";
         link.rel = "noopener";
         const match = img.currentSrc.match(/-(\d+)-[0-9a-f]{8}\.(jxl|avif|webp)$/i);
-        link.textContent = match
-          ? `${match[2].toUpperCase()} · ${match[1]} × ${img.naturalHeight}`
+        let probe = dimensions.get(img.currentSrc);
+        if (!probe) {
+          probe = new Image();
+          dimensions.set(img.currentSrc, probe);
+          probe.onload = scheduleReport;
+          probe.src = img.currentSrc;
+        }
+        link.textContent = match && probe.naturalHeight
+          ? `${match[2].toUpperCase()} · ${probe.naturalWidth} × ${probe.naturalHeight}`
           : "Open image";
         file.append(link);
       } else {

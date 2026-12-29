@@ -97,7 +97,7 @@ function visit(node, parent, page) {
       FORMATS.map(format => ({ group, format, entry: group.formats[format] })));
     assert.equal(sources.length, expected.length, `${where}: source count`);
     for (const [i, source] of sources.entries()) {
-      const { group, format, entry: f } = expected[i];
+      const { group, entry: f } = expected[i];
       assert.equal(source.type, f.mime, `${where}: source ${i} type`);
       assert.equal(source.media ?? null, group.media, `${where}: source ${i} media`);
       assert.equal(normalize(source.srcSet), normalize(f.srcset), `${where}: source ${i} srcset`);

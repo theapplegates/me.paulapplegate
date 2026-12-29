@@ -27,7 +27,7 @@ export interface LadderIntegrationOptions {
 
 interface DevServerLike {
   moduleGraph: { invalidateAll: () => void };
-  ws: { send: (message: { type: string }) => void };
+  ws: { send: (message: { type: string; path: string }) => void };
 }
 
 function summaryLine(result: BuildSiteResult, started: number): string {
@@ -61,11 +61,11 @@ export default function ladder(config: SiteConfig, options: LadderIntegrationOpt
 
   const loadConfig = async (): Promise<SiteConfig> => (options.loadConfig ? options.loadConfig() : config);
 
-  async function publish(result: BuildSiteResult): Promise<void> {
-    await options.onRebuild?.(result, await loadConfig());
+  async function publish(result: BuildSiteResult, resolved: SiteConfig): Promise<void> {
+    await options.onRebuild?.(result, resolved);
     if (devServer) {
       devServer.moduleGraph.invalidateAll();
-      devServer.ws.send({ type: 'full-reload' });
+      devServer.ws.send({ type: 'full-reload', path: '*' });
     }
   }
 
@@ -76,13 +76,14 @@ export default function ladder(config: SiteConfig, options: LadderIntegrationOpt
         root = fileURLToPath(astroConfig.root);
 
         if (command === 'dev' && options.watch !== false) {
+          await watcher?.close();
           watcher = await watchSite({
             root,
             loadConfig,
             debounceMs: options.debounceMs,
             quiet: true,
             watchDirs: options.watchDirs,
-            onBuild: async (result) => {
+            onBuild: async (result, resolved) => {
               const { stats } = result.manifest;
               if (!options.quiet) {
                 const kb = (bytes: number) => `${(bytes / 1024).toFixed(0)} KB`;
@@ -92,7 +93,7 @@ export default function ladder(config: SiteConfig, options: LadderIntegrationOpt
                     `${kb(stats.bytes.jxl)} JXL / ${kb(stats.bytes.avif)} AVIF / ${kb(stats.bytes.webp)} WebP`,
                 );
               }
-              await publish(result);
+              await publish(result, resolved);
             },
             onError: (error) => console.error(`[ladder] ${error.message}`),
           });
@@ -110,7 +111,7 @@ export default function ladder(config: SiteConfig, options: LadderIntegrationOpt
       'astro:server:setup': ({ server }) => {
         devServer = server as unknown as DevServerLike;
       },
-      'astro:server:teardown': async () => {
+      'astro:server:done': async () => {
         devServer = undefined;
         await watcher?.close();
         watcher = undefined;

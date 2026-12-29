@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFile, stat } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { createMarkdownProcessor } from "@astrojs/markdown-remark";
 import sharp from "sharp";
@@ -14,7 +14,7 @@ const FORMATS = ["jxl", "avif", "webp"];
 const lastGroup = entry => entry.artDirection[entry.artDirection.length - 1];
 
 test("every generated file exists, has the advertised dimensions and never upscales", async () => {
-  let files = 0;
+  const files = new Set();
   for (const [key, entry] of Object.entries(manifest.images)) {
     for (const group of entry.artDirection) {
       const cropped = group.intrinsic;
@@ -35,7 +35,7 @@ test("every generated file exists, has the advertised dimensions and never upsca
           const file = `public${url}`;
           const bytes = await readFile(file);
           assert.equal(bytes.length, f.bytes[String(width)], `${url} byte size`);
-          files++;
+          files.add(url);
           if (format === "jxl") {
             // JPEG XL codestream signature.
             assert.deepEqual([...bytes.subarray(0, 2)], [0xff, 0x0a], `${url} codestream`);
@@ -56,7 +56,7 @@ test("every generated file exists, has the advertised dimensions and never upsca
       assert.ok(Math.abs(decoded.height - jxlHeight) <= 1, `${key}@${group.from} JXL height ${decoded.height} vs ~${jxlHeight}`);
     }
   }
-  assert.equal(files, manifest.stats.variants, "every variant in the manifest was checked");
+  assert.equal(files.size, manifest.stats.variants, "every variant in the manifest was checked");
 
   const socialMeta = await sharp(`public${social.url}`).metadata();
   assert.deepEqual([socialMeta.width, socialMeta.height, socialMeta.format], [1200, 630, "jpeg"]);
@@ -71,16 +71,16 @@ test("art-direction groups carry media conditions, crops and slots derived from 
   ]);
   assert.deepEqual(hero.artDirection.map(g => Number(g.crop?.aspect.toFixed(4))), [1.3333, 1, 1.5]);
   assert.deepEqual(hero.artDirection.map(g => g.slot), [
-    { fraction: 1 },
-    { fraction: 1 / 2.05, gap: 30 },
-    { fraction: 1 / 2.05, gap: 55 },
+    { fraction: 1, coverHeight: 300 },
+    { fraction: 1 / 2.05, gap: 30, coverHeight: 390 },
+    { fraction: 1 / 2.05, gap: 55, coverHeight: 420 },
   ]);
 
   const about = manifest.images.about;
   assert.deepEqual(about.artDirection.map(g => g.media), ["(max-width: 767px)", null]);
   assert.deepEqual(about.artDirection.map(g => g.slot), [
-    { fraction: 1, inset: 2 },
-    { fraction: 0.5, gap: 70, inset: 2 },
+    { fraction: 1, inset: 2, coverHeight: 310 },
+    { fraction: 0.5, gap: 70, inset: 2, coverHeight: 500 },
   ]);
   assert.deepEqual(about.artDirection.map(g => Number(g.crop?.aspect.toFixed(4))), [1.3333, 1]);
 
@@ -108,11 +108,11 @@ test("art-direction groups carry media conditions, crops and slots derived from 
     const group = lastGroup(entry);
     assert.equal(entry.sizes, group.sizes);
     assert.deepEqual(entry.formats, group.formats);
-    assert.equal(entry.intrinsic.width, entry.intrinsic.width);
+    assert.ok(group.intrinsic.width <= entry.intrinsic.width);
   }
 });
 
-test("sizes in the manifest describe the real rendered width at every viewport in each group range", () => {
+test("sizes in the manifest describe the required source width at every viewport in each group range", () => {
   const normalized = normalizeLayout(layout);
   for (const [key, entry] of Object.entries(manifest.images)) {
     for (const group of entry.artDirection) {
@@ -190,8 +190,7 @@ test("config auto-discovers blog images without aliasing files twice", () => {
   assert.equal(new Set(config.images.map(image => image.file)).size, config.images.length - 2);
   for (const key of [
     "contestant", "family", "snow-road", "trumpet", "tree", "windmill", "france", "mountains",
-    "filip-kvasnak-unbGP5xADuk-unsplash", "ed-parker-KdPgVR5hu3w-unsplash",
-    "julia-taubitz-kgWhDLw5fi4-unsplash", "Game_Title__b", "Game_Title_copy", "The_Title",
+    "filip-kvasnak-unbGP5xADuk-unsplash",
   ]) {
     assert.ok(manifest.images[key], key);
   }

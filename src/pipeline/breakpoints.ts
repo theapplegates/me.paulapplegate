@@ -9,7 +9,7 @@
  *   contentWidth(v) = min(v - 2·gutter(v), containerMax)
  *   fluid(v)        = fixedWidth
  *                   | (contentWidth(v) - gap) × fraction - inset
- *   rendered(v)     = min(fluid(v), slotCap)
+ *   rendered(v)     = max(coverHeight × aspectRatio, min(fluid(v), slotCap))
  *   slotCap         = min(maxWidth, maxHeight × aspectRatio, largest fluid width)
  *
  * `aspectRatio` and the intrinsic pixel size come from decoding the source
@@ -124,6 +124,7 @@ export function validateSlot(slot: Slot): void {
   positive('maxWidth', slot.maxWidth);
   positive('maxHeight', slot.maxHeight);
   positive('fixedWidth', slot.fixedWidth);
+  positive('coverHeight', slot.coverHeight);
   if (slot.fraction !== undefined && !(Number.isFinite(slot.fraction) && slot.fraction > 0 && slot.fraction <= 1)) {
     throw new Error('Invalid slot: fraction must be in (0, 1]');
   }
@@ -186,7 +187,9 @@ export function renderedCssWidth(layout: LayoutConfig, cap: number, v: number): 
 
 /** Rendered CSS width for a full slot description and image aspect ratio. */
 export function renderedSlotWidth(layout: LayoutConfig, slot: Slot, aspectRatio: number, v: number): number {
-  return Math.min(fluidWidth(layout, slot, v), slotCap(slot, aspectRatio, layout));
+  const box = Math.min(fluidWidth(layout, slot, v), slotCap(slot, aspectRatio, layout));
+  // A wide crop in a tall box scales to its height, then CSS clips the sides.
+  return Math.max(box, (slot.coverHeight ?? 0) * aspectRatio);
 }
 
 /** CSS expression for the fluid part of a slot within a constant-gutter interval. */
@@ -260,6 +263,7 @@ export function planImage(
   }
   const aspectRatio = naturalWidth / naturalHeight;
   const intrinsic: IntrinsicSize = { width: naturalWidth, height: naturalHeight, aspectRatio };
+  const floor = (slotInput.coverHeight ?? 0) * aspectRatio;
   const cap = slotCap(slotInput, aspectRatio, layout);
 
   const groupFrom = options.from ?? 0;
@@ -284,7 +288,7 @@ export function planImage(
     return {
       derivedFrom: options.widths !== undefined ? 'explicit' : 'image',
       intrinsic,
-      slotCap: cap,
+      slotCap: Math.max(floor, cap),
       range,
       breakpoints: [],
       intervals: [],
@@ -315,8 +319,11 @@ export function planImage(
       const intervalStart = Math.max(gutters[i].minWidth, minViewport, a);
       const intervalEnd = Math.min(gutters[i + 1]?.minWidth ?? Infinity, maxViewport, b);
       if (intervalEnd <= intervalStart + EPSILON) continue;
-      const crossing = roundUp2((cap + inset) / fraction + 2 * gutters[i].px + gap);
-      if (crossing > intervalStart && crossing < intervalEnd) addBoundary(crossing, 'image');
+      for (const limit of floor > 0 && floor < cap ? [floor, cap] : [cap]) {
+        const crossing = (limit + inset) / fraction + 2 * gutters[i].px + gap;
+        const boundary = Number(precise(crossing));
+        if (boundary > intervalStart && boundary < intervalEnd) addBoundary(boundary, 'image');
+      }
     }
   }
 
@@ -334,13 +341,13 @@ export function planImage(
     const mid = (from + to) / 2;
     const gutter = gutterAt(layout, mid);
     const raw = fluidWidth(layout, slotInput, mid);
-    const capped = raw >= cap - EPSILON;
+    const capped = raw >= cap - EPSILON || raw <= floor || floor >= cap;
     intervals.push({
       from,
       to,
       gutter,
       capped,
-      cssWidth: capped ? length(roundUp2(Math.min(raw, cap))) : fluidCss(slotInput, gutter),
+      cssWidth: capped ? length(roundUp2(Math.max(floor, Math.min(raw, cap)))) : fluidCss(slotInput, gutter),
     });
   }
 
@@ -351,7 +358,7 @@ export function planImage(
     runs.push({ start: interval.from, cssWidth: interval.cssWidth });
   }
   const sizes = runs
-    .map((run, i) => (i === 0 ? run.cssWidth : `(min-width: ${num(run.start)}px) ${run.cssWidth}`))
+    .map((run, i) => (i === 0 ? run.cssWidth : `(min-width: ${precise(run.start)}px) ${run.cssWidth}`))
     .reverse()
     .join(', ');
 
@@ -382,7 +389,7 @@ export function planImage(
   const plan: ImagePlan = {
     derivedFrom,
     intrinsic,
-    slotCap: cap,
+    slotCap: Math.max(floor, cap),
     range,
     breakpoints,
     intervals,

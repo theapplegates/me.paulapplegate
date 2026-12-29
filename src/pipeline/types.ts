@@ -42,8 +42,8 @@ export interface LayoutConfig {
   gutters: GutterRule[];
   /**
    * Device pixel ratios to plan candidates for. 1, 1.5 and 2 cover the vast
-   * majority of displays without bloating the ladder; 3x phones are served
-   * the next size up.
+   * majority of displays without bloating the ladder; 3x phones can select
+   * from the same set, up to the largest generated width.
    */
   densities: number[];
   /** Candidates closer together than this fraction collapse into the larger one. */
@@ -60,6 +60,8 @@ export interface Slot {
    * thumbnail). When set, `fraction`, `gap` and `inset` are ignored.
    */
   fixedWidth?: number;
+  /** Fixed CSS height for object-fit:cover. Include clipped pixels in the resolution target. */
+  coverHeight?: number;
   /**
    * Share of the available content width the image occupies (default 1).
    * A half-width column is `0.5`; a `1.05fr 1fr` grid's image column is
@@ -126,6 +128,8 @@ export interface EncodeSettings {
 }
 
 export interface SiteConfig {
+  /** Add an intermediate width when a wide gap also costs this many bytes. */
+  byteStep?: number;
   layout: LayoutConfig;
   encoding: EncodeSettings;
   /** Directory containing source images, relative to the project root. */

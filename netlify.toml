@@ -9,5 +9,10 @@
   package = "netlify-plugin-cache"
 
   [plugins.inputs]
-  cache = ["public/images", "src/data/images.json", "src/data/social.json"]
+  paths = ["public/images", "src/data/images.json", "src/data/social.json"]
 
+# Only these generated URLs contain a hash. HTML and originals keep their defaults.
+[[headers]]
+  for = "/images/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"

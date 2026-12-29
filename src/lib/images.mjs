@@ -40,7 +40,7 @@ export function getPictureData(key, { loading = "lazy", sizes: explicit = "" } =
   const hint = requested.replace(/^auto(?:\s*,\s*|$)/i, "") || undefined;
   const sizesFor = group => {
     const base = hint ?? group.sizes;
-    return auto ? `auto, ${base}` : base;
+    return auto && (requested || !group.slot?.coverHeight) ? `auto, ${base}` : base;
   };
 
   const sources = groups.flatMap(group =>
