@@ -1,5 +1,7 @@
 # Living Life — Fieldnotes
 
+**[Start here on your Mac](docs/Ladder-Guide.md)** · Merge the preview into the original folder, add photos, test responsive sizes and check the cache.
+
 A complete Astro blog based on the supplied Design-led Astro Starter. The original template remains untouched. All ten theme choices and their light/dark controls are preserved. Blog listings use open rows with small thumbnails and Read more links.
 
 ## Run locally
@@ -79,4 +81,4 @@ OramaJS (`@orama/orama`) powers title, description, tag, and full-text search wi
 
 Edit `src/config/site.js` for title and description. Set PUBLIC_SITE_URL when using another domain, then rebuild. Theme settings are in `src/config/themes.js`; journal layout styles are in `src/styles/journal.css`. Original MIT license is retained. The original template assets are retained.
 
-The site is published privately through Sites. `.openai/hosting.json` identifies its hosting project.
+The production site at [paulapplegate.com](https://paulapplegate.com/) uses Netlify. See [the publishing checklist](docs/Ladder-Guide.md#6-publishing-is-separate) before pushing to main.
