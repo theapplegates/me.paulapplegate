@@ -4,3 +4,10 @@
 
 [build.environment]
   NODE_VERSION = "24"
+
+[[plugins]]
+  package = "netlify-plugin-cache"
+
+  [plugins.inputs]
+  cache = ["public/images", "src/data/images.json", "src/data/social.json"]
+
