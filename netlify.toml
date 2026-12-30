@@ -11,6 +11,12 @@
   [plugins.inputs]
   paths = ["public/images", "src/data/images.json", "src/data/social.json"]
 
+# Netlify does not know the JPEG XL media type by default.
+[[headers]]
+  for = "/images/*.jxl"
+  [headers.values]
+    Content-Type = "image/jxl"
+
 # Only these generated URLs contain a hash. HTML and originals keep their defaults.
 [[headers]]
   for = "/images/*"

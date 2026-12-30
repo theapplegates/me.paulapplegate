@@ -204,12 +204,11 @@ Use:
 
 Current asset groups:
 
-- `public/assets/preview.jpg`
 - `public/favicon.svg`
-- `public/assets/blog/cover.jpg`
-- `public/assets/article-cover.jpg`
+- `src/images/source/` — originals for the journal and template photos, rendered by the image pipeline
+- `src/images/blog/` — post originals, auto-registered when referenced
 
-Replace these when adapting the starter to a real project.
+Only `public/favicon.svg`, the generated renditions in `public/images/`, and the files in `public/` needed by the site are served.
 
 
 ## Living Life journal

@@ -7,7 +7,7 @@ import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/p
 import path from "node:path";
 import sharp from "sharp";
 
-export const SOCIAL_SOURCE = "public/assets/journal/lake.jpg";
+export const SOCIAL_SOURCE = "src/images/source/lake.jpg";
 export const SOCIAL_FILE = "src/data/social.json";
 export const SOCIAL_WIDTH = 1200;
 export const SOCIAL_HEIGHT = 630;

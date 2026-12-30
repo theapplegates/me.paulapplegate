@@ -104,7 +104,7 @@ export function loadImagesConfig() {
     // with a 30px gap (768–1000px) or 55px gap (1001px+).
     {
       id: "hero",
-      file: "public/assets/journal/lake.jpg",
+      file: "src/images/source/lake.jpg",
       artDirection: [
         { from: 0, aspect: 4 / 3, slot: { fraction: 1, coverHeight: 300 } },
         { from: 768, aspect: 1, slot: { fraction: 1 / 2.05, gap: 30, coverHeight: 390 } },
@@ -115,7 +115,7 @@ export function loadImagesConfig() {
     // half of the 1fr / 1fr grid with a 70px gap.
     {
       id: "about",
-      file: "public/assets/journal/forest.jpg",
+      file: "src/images/source/forest.jpg",
       artDirection: [
         { from: 0, aspect: 4 / 3, slot: { fraction: 1, inset: 2, coverHeight: 310 } },
         { from: 768, aspect: 1, slot: { fraction: 0.5, gap: 70, inset: 2, coverHeight: 500 } },
@@ -123,12 +123,12 @@ export function loadImagesConfig() {
     },
 
     // Blog card thumbnails: 83×83 square on phones, 154×121 from 768px.
-    card("lake", "public/assets/journal/lake.jpg"),
-    card("forest", "public/assets/journal/forest.jpg"),
-    card("coffee", "public/assets/journal/coffee.jpg"),
-    card("starter", "public/assets/blog/cover.jpg"),
-    card("design", "public/assets/article-cover.jpg"),
-    card("pyramid", "src/Game_Title_.jpg"),
+    card("lake", "src/images/source/lake.jpg"),
+    card("forest", "src/images/source/forest.jpg"),
+    card("coffee", "src/images/source/coffee.jpg"),
+    card("starter", "src/images/source/cover.jpg"),
+    card("design", "src/images/source/article-cover.jpg"),
+    card("pyramid", "src/images/source/Game_Title_.jpg"),
 
     // Article prose photos.
     article("contestant", "src/images/blog/Contesttantform.jpg"),

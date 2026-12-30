@@ -23,6 +23,8 @@ Add an MDX file in `src/content/post/<slug>/index.mdx`, following an existing po
 
 Ladder generates static photos before development, tests and production builds. The browser tries **JPEG XL → AVIF → WebP** for the matching crop. The browser can reuse a cached file. Format priority does not guarantee the fewest bytes. The pipeline needs no Cloudinary account.
 
+See [docs/ADDING-IMAGES.md](docs/ADDING-IMAGES.md) for the step-by-step guide to adding photos, art direction, sizes, and troubleshooting.
+
 ### Add a photo
 
 1. Put the photo in `src/images/blog/`, for example `river.jpg`. Use a unique name with letters, numbers, spaces, underscores or hyphens.
@@ -79,6 +81,6 @@ OramaJS (`@orama/orama`) powers title, description, tag, and full-text search wi
 
 ## Site settings
 
-Edit `src/config/site.js` for title and description. Set PUBLIC_SITE_URL when using another domain, then rebuild. Theme settings are in `src/config/themes.js`; journal layout styles are in `src/styles/journal.css`. Original MIT license is retained. The original template assets are retained.
+Edit `src/config/site.js` for title and description. Set PUBLIC_SITE_URL when using another domain, then rebuild. Theme settings are in `src/config/themes.js`; journal layout styles are in `src/styles/journal.css`. Original MIT license is retained. Source photos used by the image pipeline live in `src/images/source/` and `src/images/blog/`.
 
 The production site at [paulapplegate.com](https://paulapplegate.com/) uses Netlify. See [the publishing checklist](docs/Ladder-Guide.md#6-publishing-is-separate) before pushing to main.
