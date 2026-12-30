@@ -1,5 +1,7 @@
 # Ladder on your Mac
 
+> **Note:** The one-time merge in sections 1–2 is complete and the preview folder has been retired. Start at [section 3](#3-preview-the-site-whenever-you-write) for day-to-day use; sections 1–2 are kept as a record of the merge.
+
 **Keep the original project in Documents.** Bring the tested changes into it once. Then use that same folder for writing, previewing and publishing.
 
 | Folder | What to do |

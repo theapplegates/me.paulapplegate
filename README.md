@@ -1,8 +1,8 @@
 # Living Life — Fieldnotes
 
-**[Start here on your Mac](docs/Ladder-Guide.md)** · Merge the preview into the original folder, add photos, test responsive sizes and check the cache.
+**[Start here on your Mac](docs/Ladder-Guide.md)** · Add photos, test responsive sizes and check the cache.
 
-A complete Astro blog based on the supplied Design-led Astro Starter. The original template remains untouched. All ten theme choices and their light/dark controls are preserved. Blog listings use open rows with small thumbnails and Read more links.
+A complete Astro blog built from the supplied Design-led Astro Starter. Its pages, component examples, all ten theme choices and their light/dark controls are preserved. Blog listings use open rows with small thumbnails and Read more links.
 
 ## Run locally
 
@@ -17,7 +17,7 @@ Open http://127.0.0.1:4327. For production validation, run `pnpm build`; use `pn
 
 ## Write a post
 
-Add an MDX file in `src/content/post/<slug>/index.mdx`, following an existing post. Add a title, description, publishDate, tags, optional read time, and optional image. New posts automatically appear in the journal, pagination, RSS, and search index after a build. The four journal entries are explicitly marked as sample writing; the three original starter guides remain in the archive.
+Add an MDX file in `src/content/post/<slug>/index.mdx`, following an existing post. Add a title, description, publishDate, tags, optional read time, and optional image. New posts automatically appear in the journal, pagination, RSS, and search index after a build. Five journal entries are explicitly marked as sample writing; the three original starter guides and newer posts remain in the blog archive.
 
 ## Images
 
@@ -40,7 +40,7 @@ See [docs/ADDING-IMAGES.md](docs/ADDING-IMAGES.md) for the step-by-step guide to
    <jimp-picture src="river" alt="A bend in the Ohio River"></jimp-picture>
    ```
 
-   For a card, use `coverImage: "river"` and supply `coverAlt`. The older `jimp:` syntax still works. Ladder handles the encoding.
+   For a card, use `coverImage: "river"` and supply `coverAlt`. Both the `jimp:` Markdown syntax and the `<jimp-picture>` tag are supported; Ladder handles the encoding.
 3. Save the post and wait for the dev terminal to report a rebuild. Commit the original photo and post. Leave generated files out of Git.
 
 JPEG, PNG, WebP, AVIF and static JXL originals are supported. The WebAssembly decoder converts JXL to 8-bit RGBA for processing. Use an SDR still for consistent results. The build scans literal image keys in Markdown, MDX and Astro files under `src/`. Loose photos with no references are skipped. Register dynamic keys, aliases and custom crops explicitly in `images.config.mjs`. Explicit entries are always built.
