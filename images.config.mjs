@@ -8,6 +8,7 @@
  */
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { parse } from "node:path";
+import { photoId } from "./src/lib/photo-key.mjs";
 import { defineSite } from "./src/pipeline/types.ts";
 
 export const blogImage = /\.(jpe?g|png|webp|avif|jxl)$/i;
@@ -66,12 +67,16 @@ const article = (id, file) => ({ id, file, artDirection: articleArtDirection() }
 export function referencedKeys(text) {
   const keys = new Set();
   const patterns = [
-    /jimp:([a-zA-Z0-9_-]+)/g,
-    /<(?:jimp-picture|Picture)\b[^>]*?\bsrc\s*=\s*\{?\s*["']?([a-zA-Z0-9_-]+)/g,
-    /^\s*coverImage\s*:\s*["']?([a-zA-Z0-9_-]+)/gm,
+    // Stop at the end of the destination, before an optional Markdown title.
+    /jimp:([a-zA-Z0-9_%-]+(?: +[a-zA-Z0-9_%-]+)*)/g,
+    /<(?:jimp-picture|Picture)\b[^>]*?\bsrc\s*=\s*\{?\s*(?:"([^"]+)"|'([^']+)'|([a-zA-Z0-9_-]+))/g,
+    /^\s*coverImage\s*:\s*(?:"([^"]+)"|'([^']+)'|([a-zA-Z0-9_ -]+))/gm,
   ];
   for (const pattern of patterns) {
-    for (const match of text.matchAll(pattern)) keys.add(match[1]);
+    for (const match of text.matchAll(pattern)) {
+      const name = match[1] ?? match[2] ?? match[3];
+      keys.add(name.trim().replaceAll("%20", " "));
+    }
   }
   return keys;
 }
@@ -141,7 +146,8 @@ export function loadImagesConfig() {
   const used = usedKeys();
   for (const entry of readdirSync("src/images/blog", { withFileTypes: true })) {
     if (!entry.isFile() || entry.name.startsWith(".") || !blogImage.test(entry.name)) continue;
-    const key = parse(entry.name).name;
+    const name = parse(entry.name).name;
+    const key = photoId(name);
     const file = "src/images/blog/" + entry.name;
     const existing = images.find(image => image.id === key);
     if (existing) {
@@ -151,7 +157,7 @@ export function loadImagesConfig() {
     // Files already exposed through an explicit alias key are not duplicated
     // under their filename.
     if (images.some(image => image.file === file)) continue;
-    if (used.has(key)) images.push(article(key, file));
+    if (used.has(name)) images.push(article(key, file));
   }
 
   return defineSite({

@@ -1,3 +1,4 @@
+import { photoId } from "./photo-key.mjs";
 import rawManifest from "../data/images.json" with { type: "json" };
 import socialData from "../data/social.json" with { type: "json" };
 
@@ -21,7 +22,8 @@ const FORMATS = ["jxl", "avif", "webp"];
  * the `auto` hint unless an explicit non-auto size is supplied.
  */
 export function getPictureData(key, { loading = "lazy", sizes: explicit = "" } = {}) {
-  const entry = manifest.images?.[key];
+  const id = photoId(key?.replaceAll("%20", " "));
+  const entry = Object.hasOwn(manifest.images, id) && manifest.images[id];
   if (!entry) {
     throw new Error(
       `Register photo "${key}" in images.config.mjs (or check the filename in src/images/blog without its extension) and wait for the image pipeline to finish.`,

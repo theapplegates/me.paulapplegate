@@ -120,7 +120,7 @@ open src/images/blog &&
 open src/content/post
 ```
 
-1. Put your original photo directly inside `src/images/blog`. For example, name it `river.jpg`. Choose a unique name and use letters, numbers, hyphens or underscores.
+1. Put your original photo directly inside `src/images/blog`. For example, name it `river.jpg`. Choose a unique name. Letters, numbers, spaces, hyphens and underscores work.
 2. Open the post’s `index.mdx` in your editor. Use the filename without the extension and match its capitalization.
 3. Save the post. Wait for the `[ladder]` line in Ghostty. Refresh the page if the preview does not change automatically.
 
@@ -131,6 +131,14 @@ Put this on its own line below the second `---` in the post. Leave a blank line 
 ```md
 ![A bend in the Ohio River](jimp:river)
 ```
+
+**If the filename has spaces**, keep them. For example, use this line for `InflightBombardierGlobal8000-cloud trails.jpg` in a Markdown or MDX post.
+
+```md
+![Bombardier Global 8000 in flight](jimp:InflightBombardierGlobal8000-cloud trails)
+```
+
+Copy only the part before `.jpg` after `jimp:`. A Finder path pasted on its own will appear as text. A space and a hyphen identify different photos. If your editor replaces a space with `%20`, that works too. To use the same photo in a tag or on a card, write `src="InflightBombardierGlobal8000-cloud trails"` or `coverImage: "InflightBombardierGlobal8000-cloud trails"`.
 
 The older `jimp:` spelling still works. Ladder creates the JXL, AVIF and WebP files. A loose photo starts generating variants once you reference it. Explicitly configured photos are always included.
 

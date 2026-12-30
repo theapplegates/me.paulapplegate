@@ -3,7 +3,8 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { createMarkdownProcessor } from "@astrojs/markdown-remark";
 import sharp from "sharp";
-import { layout, loadImagesConfig } from "../images.config.mjs";
+import { photoId } from "../src/lib/photo-key.mjs";
+import { layout, loadImagesConfig, referencedKeys } from "../images.config.mjs";
 import { evaluateSizes, normalizeLayout, renderedSlotWidth } from "../src/pipeline/breakpoints.ts";
 import { decodeJxl } from "../src/pipeline/encode.ts";
 import { getPictureData, manifest, socialImage } from "../src/lib/images.mjs";
@@ -225,4 +226,42 @@ test("MDX rejects missing alt text, expressions and invalid priority", () => {
   assert.throws(() => convert({}), /alt text/);
   assert.throws(() => convert({ alt: { type: "mdxJsxAttributeValueExpression" } }), /literal value/);
   assert.throws(() => convert({ alt: "", fetchpriority: "now" }), /fetchpriority/);
+});
+
+test("spaced filenames stay distinct and work in Markdown, tags, and covers", async t => {
+  const name = "Cloud--test  trails";
+  const id = photoId(name);
+  assert.match(id, /^[a-zA-Z0-9_-]+$/);
+  assert.notEqual(id, photoId("Cloud--test-trails"));
+  assert.notEqual(id, photoId("Cloud--test trails"));
+  assert.equal(photoId("snow-road"), "snow-road");
+  const markdown = `![Plane](jimp:${name} "Jet trails")`;
+  const encoded = "![Plane](jimp:Cloud--test%20%20trails)";
+  const tag = `<jimp-picture src="${name}" alt="Plane"></jimp-picture>`;
+  for (const line of [markdown, encoded, tag, `coverImage: "${name}"`, `<Picture src={'${name}'} />`]) {
+    assert.deepEqual([...referencedKeys(line)], [name]);
+  }
+
+  const original = manifest.images[id];
+  t.after(() => {
+    if (original) manifest.images[id] = original;
+    else delete manifest.images[id];
+  });
+  manifest.images[id] = manifest.images.lake;
+  assert.deepEqual(getPictureData(name), getPictureData("lake"));
+  const processor = await createMarkdownProcessor({ syntaxHighlight: false, rehypePlugins: [rehypeJimpPicture] });
+  const { code } = await processor.render([
+    `Before ${markdown} and ${encoded} after.`,
+    tag,
+    `\`${markdown}\``,
+    "\\![literal](jimp:no such image)",
+    "![ordinary](unrelated file)",
+  ].join("\n\n"));
+  assert.equal(code.match(/<picture /g)?.length, 3);
+  assert.match(code, /title="Jet trails"/);
+  assert.match(code, /Before <picture/);
+  assert.match(code, /<\/picture> after\./);
+  assert.match(code, /<code>!\[Plane\]/);
+  assert.ok(code.includes("![literal](jimp:no such image)"));
+  assert.ok(code.includes("![ordinary](unrelated file)"));
 });

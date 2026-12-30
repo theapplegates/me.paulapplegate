@@ -25,8 +25,8 @@ Ladder generates static photos before development, tests and production builds. 
 
 ### Add a photo
 
-1. Put the photo in `src/images/blog/`, for example `river.jpg`. Use a unique name with letters, numbers, underscores or hyphens.
-2. Reference its name without the extension in a post. Match capitalization.
+1. Put the photo in `src/images/blog/`, for example `river.jpg`. Use a unique name with letters, numbers, spaces, underscores or hyphens.
+2. Reference its name without the extension in a post. Match capitalization and spacing. For `cloud trails.jpg`, use `![Plane](jimp:cloud trails)`.
 
    ```md
    ![A bend in the Ohio River](jimp:river)

@@ -61,6 +61,34 @@ function picture(properties) {
   ]);
 }
 
+// Markdown leaves destinations with literal spaces as text. Recover only
+// those Ladder images, after parsing, so code samples and other URLs stay intact.
+function spacedPictures(node, file) {
+  const text = node.value;
+  // Smart punctuation can change quotes and double hyphens in text nodes.
+  // Read the filename from the source, but keep surrounding formatted prose.
+  const source = node.position
+    ? String(file).slice(node.position.start.offset, node.position.end.offset)
+    : text;
+  const pattern = /!\[([^\]\r\n]*)\]\(jimp:([^)\r\n]+)\)/g;
+  const originals = [...source.matchAll(pattern)];
+  const nodes = [];
+  let start = 0;
+  let index = 0;
+  for (const match of text.matchAll(pattern)) {
+    const original = originals[index++];
+    if (original && source[original.index - 1] === "\\") continue;
+    const destination = original?.[2] ?? match[2];
+    const parts = /^([a-zA-Z0-9_%-]+(?: +[a-zA-Z0-9_%-]+)+)(?: +(?:"([^"]*)"|'([^']*)'))?$/.exec(destination);
+    if (!parts) continue;
+    if (match.index > start) nodes.push({ type: "text", value: text.slice(start, match.index) });
+    nodes.push(picture({ alt: match[1], src: parts[1], title: parts[2] ?? parts[3] }));
+    start = match.index + match[0].length;
+  }
+  if (start && start < text.length) nodes.push({ type: "text", value: text.slice(start) });
+  return nodes;
+}
+
 /** Supports ordinary ![alt](jimp:photo-key) and an import-free custom HTML tag in .md and .mdx. */
 export default function rehypeJimpPicture() {
   return (tree, file) => {
@@ -75,6 +103,12 @@ export default function rehypeJimpPicture() {
             walk(fragment);
             parent.children.splice(index, 1, ...fragment.children);
             index += fragment.children.length - 1;
+          } else if (node.type === "text" && node.value.includes("](jimp:")) {
+            const nodes = spacedPictures(node, file);
+            if (nodes.length) {
+              parent.children.splice(index, 1, ...nodes);
+              index += nodes.length - 1;
+            }
           } else if (isJimpImage(node)) {
             parent.children[index] = picture(propertiesOf(node));
           } else {
